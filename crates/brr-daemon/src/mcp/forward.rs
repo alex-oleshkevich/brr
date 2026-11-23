@@ -1,11 +1,22 @@
-use brr_core::{ClientId, ClientKind, Error};
+use brr_core::{ClientId, ClientKind, Error, McpToolInfo};
 use futures::future::BoxFuture;
-use serde_json::Value;
+use serde::Deserialize;
+use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
-use crate::remote::{DAEMON_NAME, Remote, RemoteHold};
+use crate::{
+    internal,
+    remote::{DAEMON_NAME, Remote, RemoteHold},
+};
+
+const MCP_TOOLS_OP: &str = "mcp.tools";
 
 pub type Ensure = Box<dyn Fn() -> BoxFuture<'static, Result<(), Error>> + Send + Sync>;
+
+#[derive(Deserialize)]
+struct Tools {
+    tools: Vec<McpToolInfo>,
+}
 
 struct Session {
     client_id: ClientId,
@@ -46,16 +57,29 @@ impl Forwarder {
     pub async fn call(&self, op: &str, input: &Value) -> Result<Value, Error> {
         let client_id = self.client_id().await?;
 
-        match self.remote.call(op, input, Some(&client_id)).await {
+        match self.remote.call_mcp(op, input, &client_id).await {
             // The call failed before it ran, so it is safe to repeat on the new Client.
             Err(error) if lost(&error, &client_id) => {
                 self.replace(&client_id).await?;
                 let client_id = self.client_id().await?;
 
-                self.remote.call(op, input, Some(&client_id)).await
+                self.remote.call_mcp(op, input, &client_id).await
             }
             result => result,
         }
+    }
+
+    // Listing is not an agent call, so it goes without the `via` header and is not logged.
+    pub async fn tools(&self) -> Result<Vec<McpToolInfo>, Error> {
+        let client_id = self.client_id().await?;
+        let tools = self
+            .remote
+            .call(MCP_TOOLS_OP, &json!({}), Some(&client_id))
+            .await?;
+
+        let listed: Tools = serde_json::from_value(tools).map_err(internal)?;
+
+        Ok(listed.tools)
     }
 
     async fn replace(&self, stale: &ClientId) -> Result<(), Error> {

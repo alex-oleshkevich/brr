@@ -60,6 +60,7 @@ async fn launch(app: &Arc<App>, profile: &Profile) -> (Instance, brr_core::Tab) 
                 priority: 5,
                 admission: AdmissionMode::Queue,
                 force: false,
+                on_created: None,
             },
         )
         .await

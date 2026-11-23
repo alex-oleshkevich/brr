@@ -91,6 +91,26 @@ fn requests_become_cdp_requests_with_header_maps() {
     assert_eq!(params["request"]["headers"]["Accept"], "a, b");
 }
 
+#[test_case("TYPE_DOCUMENT", json!("main"))]
+#[test_case("TYPE_SUBDOCUMENT", Value::Null)]
+#[test_case("TYPE_IMAGE", Value::Null)]
+fn only_top_level_documents_keep_their_frame_id(cause: &str, expected: Value) {
+    let sent = json!({
+        "requestId": "r2",
+        "frameId": "main",
+        "redirectedFrom": "r1",
+        "url": "http://a/",
+        "method": "GET",
+        "cause": cause,
+        "headers": [],
+    });
+
+    let (_, params) = translate_network("Network.requestWillBeSent", &sent).unwrap();
+
+    assert_eq!(params["frameId"], expected);
+    assert_eq!(params["redirectedFrom"], "r1");
+}
+
 #[test]
 fn responses_carry_the_mime_type_of_their_content_type() {
     let received = json!({

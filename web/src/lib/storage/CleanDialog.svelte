@@ -22,6 +22,7 @@
     unused_extensions: 'Unused extensions',
     events_age: 'Old activity',
     captcha_solves_age: 'Old captcha log',
+    mcp_calls_age: 'Old agent call log',
   };
   const SHOWN = 50;
 

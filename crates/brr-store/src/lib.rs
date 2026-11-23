@@ -11,6 +11,8 @@ pub mod host;
 pub mod instance;
 pub mod lease;
 pub mod login_check;
+pub mod mcp_call;
+pub mod oauth;
 pub mod pool;
 pub mod profile;
 pub mod profile_extension;
@@ -101,6 +103,9 @@ impl Store {
             M::up(include_str!("migrations/0007_bitwarden.sql")).foreign_key_check(),
             M::up(include_str!("migrations/0008_traffic.sql")),
             M::up(include_str!("migrations/0009_hosts.sql")).foreign_key_check(),
+            M::up(include_str!("migrations/0010_mcp_calls.sql")),
+            M::up(include_str!("migrations/0011_profile_last_tabs.sql")),
+            M::up(include_str!("migrations/0012_oauth.sql")),
         ])
         .to_latest(&mut conn)
         .map_err(internal)?;

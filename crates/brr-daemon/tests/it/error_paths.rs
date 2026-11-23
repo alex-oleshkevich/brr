@@ -134,7 +134,7 @@ async fn unknown_key_is_an_mcp_error_result() {
         addr,
         "",
         "tools/call",
-        json!({"name": "captcha_settings_get", "arguments": {"zz": 1}}),
+        json!({"name": "profile_list", "arguments": {"zz": 1}}),
     )
     .await;
     let body: Value = response.json().await.unwrap();
@@ -142,8 +142,8 @@ async fn unknown_key_is_an_mcp_error_result() {
     assert_eq!(body["result"]["isError"], true, "{body}");
 }
 
-#[test_case(json!({"name": "settings_get", "arguments": 5}); "arguments not an object")]
-#[test_case(json!({"name": "settings_get", "arguments": [1]}); "arguments an array")]
+#[test_case(json!({"name": "profile_list", "arguments": 5}); "arguments not an object")]
+#[test_case(json!({"name": "profile_list", "arguments": [1]}); "arguments an array")]
 #[test_case(json!({"arguments": {}}); "name missing")]
 #[test_case(json!({"name": 5}); "name not a string")]
 #[tokio::test]

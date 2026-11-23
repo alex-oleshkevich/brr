@@ -54,6 +54,7 @@ async fn promote_moves_data() {
                 priority: 5,
                 admission: AdmissionMode::Queue,
                 force: false,
+                on_created: None,
             },
         )
         .await

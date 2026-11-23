@@ -40,9 +40,12 @@ tokio-tungstenite.workspace = true
 tar.workspace = true
 zip.workspace = true
 sha2.workspace = true
+hmac.workspace = true
+zeroize.workspace = true
 base64.workspace = true
 rand.workspace = true
 ulid.workspace = true
+pdf-extract.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

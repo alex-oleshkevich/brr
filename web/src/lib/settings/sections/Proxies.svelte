@@ -216,13 +216,13 @@
   };
 
   const proxyColumns = [
-    { key: 'proxy', label: 'Proxy', width: '22%' },
-    { key: 'login', label: 'Login', width: '11%' },
+    { key: 'proxy', label: 'Proxy', width: '18%' },
+    { key: 'login', label: 'Login', width: '9%' },
     { key: 'health', label: 'Health' },
-    { key: 'exit', label: 'Exit IP', width: '13%' },
-    { key: 'country', label: 'Country', width: '9%' },
-    { key: 'latency', label: 'Latency', width: '10%', align: 'right' as const },
-    { key: 'traffic', label: 'Traffic (30 days)', width: '12%', align: 'right' as const },
+    { key: 'exit', label: 'Exit IP', width: '12%' },
+    { key: 'country', label: 'Country', width: '8%' },
+    { key: 'latency', label: 'Latency', width: '9%', align: 'right' as const },
+    { key: 'traffic', label: 'Traffic (30 d)', width: '10%', align: 'right' as const },
     { key: 'actions', label: 'Actions', width: '150px', srOnly: true, keepWidth: true },
   ];
   const poolColumns = [
@@ -330,7 +330,7 @@
           <td class="health" title={proxy.last_error ?? undefined}>
             <HealthDot {proxy} checking={isChecking(proxy)} />
             {#if !isChecking(proxy)}
-              <span class="cause">{healthDetail(proxy)}</span>
+              <span class="cause" title={healthDetail(proxy)}>{healthDetail(proxy).replace(/^ · /, '')}</span>
             {/if}
           </td>
           <td class="num truncate">{proxy.exit_ip ?? '—'}</td>
@@ -456,15 +456,19 @@
   }
 
   .cause {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--text-secondary);
+    font-size: var(--text-sm-size);
   }
 
   :global(tbody tr td.health) {
     height: auto;
     min-height: var(--row-h);
     padding-block: var(--space-2);
-    white-space: normal;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
   }
 
   .pool-head {

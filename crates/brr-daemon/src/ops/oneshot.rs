@@ -55,41 +55,41 @@ oneshot_op!(
     SCREENSHOT,
     Screenshot,
     "screenshot",
-    "Open a URL in a throwaway browser context and screenshot it",
+    "Open a URL or render posted HTML in a throwaway browser context and screenshot it",
     None
 );
 oneshot_op!(
     PDF,
     Pdf,
     "pdf",
-    "Open a URL in a throwaway browser context and print it to PDF (Chromium only)",
+    "Open a URL or render posted HTML in a throwaway browser context and print it to PDF (Chromium only)",
     Some(Capability::Pdf)
 );
 oneshot_op!(
     MHTML,
     Mhtml,
     "mhtml",
-    "Open a URL in a throwaway browser context and save it as MHTML (Chromium only)",
+    "Open a URL or render posted HTML in a throwaway browser context and save it as MHTML (Chromium only)",
     Some(Capability::Mhtml)
 );
 oneshot_op!(
     MARKDOWN,
     Markdown,
     "markdown",
-    "Open a URL in a throwaway browser context and return its main content as Markdown",
+    "Open a URL or render posted HTML in a throwaway browser context and return its main content as Markdown",
     None
 );
 oneshot_op!(
     CONTENT,
     Content,
     "content",
-    "Open a URL in a throwaway browser context and return its rendered HTML",
+    "Open a URL or render posted HTML in a throwaway browser context and return its rendered HTML",
     None
 );
 oneshot_op!(
     LINKS,
     Links,
     "links",
-    "Open a URL in a throwaway browser context and list its links",
+    "Open a URL or render posted HTML in a throwaway browser context and list its links",
     None
 );

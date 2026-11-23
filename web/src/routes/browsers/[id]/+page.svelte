@@ -13,9 +13,8 @@
   import { confirm } from '$lib/ui/confirm.svelte';
   import { toast } from '$lib/ui/toast.svelte';
   import { buildLabel } from '$lib/builds/labels';
-  import { canPromote, canRelaunch, canStop, hasEnded, outcome, profileLabel } from '$lib/instances/actions';
+  import { canPromote, canRelaunch, canStop, hasEnded, outcome, profileLabel, relaunch } from '$lib/instances/actions';
   import LivePanel from '$lib/live/LivePanel.svelte';
-  import LaunchDialog from '$lib/instances/LaunchDialog.svelte';
   import ConnectDialog from '$lib/instances/ConnectDialog.svelte';
   import NewTabDialog from '$lib/instances/NewTabDialog.svelte';
   import StopDialog from '$lib/instances/StopDialog.svelte';
@@ -63,7 +62,6 @@
   let stopOpen = $state(false);
   let connecting = $state(false);
   let newTab = $state(false);
-  let relaunching = $state(false);
   let sideOpen = $state(true);
 
   // Events that arrive while the history request is in flight are kept and merged in.
@@ -174,7 +172,7 @@
 {/snippet}
 
 {#if instance.loading}
-  <DetailLayout title="Browser" back={{ href: '/browsers', label: 'Browsers' }}>
+  <DetailLayout title="Browser" back={{ href: '/browsers', label: 'Running' }}>
   <div class="stack" aria-busy="true">
     <Card title="Live view">
       <div class="skeletons">
@@ -202,14 +200,14 @@
   <DetailLayout
     title={inst.kind === 'live' ? 'Browser' : profileLabel(inst)}
     description={meta}
-    back={{ href: '/browsers', label: 'Browsers' }}
+    back={{ href: '/browsers', label: 'Running' }}
     side={sideOpen ? runDetails : undefined}
   >
     {#snippet actions()}
       {#if inst.promote_to_name}<Badge tone="accent">Will be kept as {inst.promote_to_name}</Badge>{/if}
       {#if failed}<Badge dot tone={failed.tone}>{failed.label}</Badge>{:else}<StateBadge kind="instance" state={inst.state} />{/if}
       <Button variant="ghost" aria-expanded={sideOpen} onclick={() => (sideOpen = !sideOpen)}>{sideOpen ? 'Hide run details' : 'Run details'}</Button>
-      {#if canRelaunch(inst)}<Button variant="primary" onclick={() => (relaunching = true)}>Launch again</Button>{/if}
+      {#if canRelaunch(inst)}<Button variant="primary" onclick={() => relaunch(inst)}>Launch again</Button>{/if}
       {#if !ended}<Button onclick={() => (connecting = true)}>Connect…</Button>{/if}
       {#if canStop(inst)}<Button onclick={() => (stopOpen = true)}>Stop</Button>{/if}
       {#if canPromote(inst) || inst.kind === 'live'}
@@ -288,7 +286,6 @@
 
   <PromoteDialog bind:open={promoting} instanceId={inst.id} onpromoted={() => instance.reload()} />
   <StopDialog bind:open={stopOpen} instance={inst} tabCount={openTabs.length} onpromoted={() => instance.reload()} />
-  {#if inst.profile_id}<LaunchDialog bind:open={relaunching} profileId={inst.profile_id} />{/if}
   <ConnectDialog bind:open={connecting} instance={inst} />
   <NewTabDialog bind:open={newTab} instanceId={inst.id} />
   </DetailLayout>

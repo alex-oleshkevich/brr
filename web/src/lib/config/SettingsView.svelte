@@ -15,6 +15,7 @@
     'launch-options': ['args', 'env', 'prefs', 'user_agent'],
     'network-privacy': ['webrtc', 'geoip'],
     location: ['geolocation', 'fingerprint'],
+    startup: ['start_url', 'restore_tabs', 'priority', 'admission', 'exclusive'],
     extensions: ['companion'],
     captcha: ['captcha'],
     content: ['block_ads', 'dismiss_cookies'],
@@ -71,6 +72,11 @@
     download_max_mb: 'Download size limit',
     retention: 'Retention',
     idle: 'Idle timeouts',
+    start_url: 'Start page',
+    restore_tabs: 'Reopen tabs',
+    priority: 'Priority',
+    admission: 'When at capacity',
+    exclusive: 'Exclusive',
   };
 
   const formatValue = (value: unknown): string => {

@@ -64,6 +64,15 @@ pub fn output(
     Ok(print(value, json)?)
 }
 
+// The op's own text form (web fetch/search YAML), sanitized; None when the op has none.
+pub fn web_text(op: &str, value: &Value) -> anyhow::Result<Option<String>> {
+    let Some(render) = brr_core::web::text_render(op) else {
+        return Ok(None);
+    };
+
+    Ok(Some(format::layout(&render(value)?)))
+}
+
 // None: nothing file-specific to do, print the output like any other.
 pub fn file_output(
     value: &Value,

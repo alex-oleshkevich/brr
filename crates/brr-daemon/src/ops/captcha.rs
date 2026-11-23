@@ -41,7 +41,7 @@ static SETTINGS_GET: OperationSpec = OperationSpec {
     },
     cli: &["captcha", "settings", "get"],
     cli_positional: &[],
-    mcp_tool: Some("captcha_settings_get"),
+    mcp_tool: None,
     read_only: true,
     capability: None,
     input_schema: schema::<Empty>,
@@ -59,7 +59,7 @@ static SETTINGS_SET: OperationSpec = OperationSpec {
     },
     cli: &["captcha", "settings", "set"],
     cli_positional: &[],
-    mcp_tool: Some("captcha_settings_set"),
+    mcp_tool: None,
     read_only: false,
     capability: None,
     input_schema: schema::<SetInput>,
@@ -95,7 +95,7 @@ static STATS: OperationSpec = OperationSpec {
     },
     cli: &["captcha", "stats"],
     cli_positional: &[],
-    mcp_tool: Some("captcha_stats"),
+    mcp_tool: None,
     read_only: true,
     capability: None,
     input_schema: schema::<StatsInput>,
@@ -113,7 +113,7 @@ static BALANCE: OperationSpec = OperationSpec {
     },
     cli: &["captcha", "balance"],
     cli_positional: &[],
-    mcp_tool: Some("captcha_balance"),
+    mcp_tool: None,
     read_only: true,
     capability: None,
     input_schema: schema::<BalanceInput>,
@@ -439,7 +439,7 @@ async fn solve_captcha(ctx: Ctx, input: SolveInput) -> Result<Value, Error> {
     let call = tab_call(&ctx, input.tab_id, &SOLVE_CAPTCHA).await?;
     let human_fallback = input.human_fallback.unwrap_or(true);
 
-    let solved = solve_now(&ctx.app, &call, human_fallback).await?;
+    let solved = solve_now(&ctx.app, &call, human_fallback, None).await?;
 
     output(&match solved {
         Some((detected, solved_by)) => SolveOutcome {

@@ -11,13 +11,13 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
-use brr_core::{ClientId, ClientKind, Error, Toolset};
+use brr_core::{ClientId, ClientKind, Error, Toolset, Via, web::text_render};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, JsonObject,
-        ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
-        ToolAnnotations,
+        ListToolsResult, PaginatedRequestParams, ResourceContents, ServerCapabilities,
+        ServerConfig, Tool, ToolAnnotations,
     },
     service::RequestContext,
     transport::streamable_http_server::{
@@ -43,6 +43,10 @@ const INVALID_PARAMS: i32 = -32602;
 const CLIENT_CREATE_OP: &str = "client.create";
 // Text of the limit error that `body::to_bytes` returns when the body is over the cap.
 const LIMIT_ERROR: &str = "length limit exceeded";
+const INLINE_FIELD: &str = "inline_base64";
+const MIME_FIELD: &str = "mime";
+const PDF_MIME: &str = "application/pdf";
+const PDF_URI: &str = "brr://capture.pdf";
 
 mod forward;
 
@@ -110,12 +114,29 @@ impl McpServer {
             Backend::Local(_) if !schemas.declares_client_id => &schemas.input_with_client_id,
             _ => &schemas.input,
         };
+        let tool = Tool::new(spec.mcp_tool?, spec.summary, Arc::clone(input))
+            .annotate(ToolAnnotations::new().read_only(spec.read_only));
 
-        Some(
-            Tool::new(spec.mcp_tool?, spec.summary, Arc::clone(input))
-                .with_raw_output_schema(Arc::clone(&schemas.output))
-                .annotate(ToolAnnotations::new().read_only(spec.read_only)),
-        )
+        // A text-rendered op answers with one text block, so it has no structured output to describe.
+        Some(if text_render(spec.name).is_some() {
+            tool
+        } else {
+            tool.with_raw_output_schema(Arc::clone(&schemas.output))
+        })
+    }
+
+    async fn disabled(&self) -> Result<Vec<String>, ErrorData> {
+        match &self.backend {
+            Backend::Local(app) => Ok(app.settings().mcp.disabled_tools.clone()),
+            Backend::Forward(forwarder) => Ok(forwarder
+                .tools()
+                .await
+                .map_err(|e| ErrorData::internal_error(e.to_string(), None))?
+                .into_iter()
+                .filter(|tool| !tool.enabled)
+                .map(|tool| tool.name)
+                .collect()),
+        }
     }
 
     fn selected(&self, toolsets: Option<&Vec<Toolset>>, op: &OpRegistration) -> bool {
@@ -151,6 +172,7 @@ impl McpServer {
                         Ctx {
                             app: Arc::clone(app),
                             client,
+                            via: Via::Mcp,
                         },
                         op,
                         input,
@@ -162,6 +184,7 @@ impl McpServer {
                     let ctx = Ctx {
                         app: Arc::clone(app),
                         client: guard.client.clone(),
+                        via: Via::Mcp,
                     };
 
                     let result = ops::dispatch(ctx, op, input).await;
@@ -191,9 +214,11 @@ impl ServerHandler for McpServer {
         context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
         let toolsets = self.toolsets(&context)?;
+        let disabled = self.disabled().await?;
         let tools = ops::all()
             .into_iter()
             .filter(|op| self.selected(toolsets.as_ref(), op))
+            .filter(|op| !is_disabled(op, &disabled))
             .filter_map(|op| self.tool(op))
             .collect();
 
@@ -213,8 +238,9 @@ impl ServerHandler for McpServer {
             return Err(unknown());
         }
 
-        let result = match self.run(op, request.arguments.unwrap_or_default()).await {
-            Ok(value) => CallToolResult::structured(value),
+        let outcome = self.run(op, request.arguments.unwrap_or_default()).await;
+        let result = match outcome.and_then(|value| success(op, value)) {
+            Ok(result) => result,
             Err(error) => {
                 let body = error.body();
                 let text = format!("{}: {}\n{}", body.code, body.message, json!(body));
@@ -225,6 +251,50 @@ impl ServerHandler for McpServer {
 
         Ok(result.into())
     }
+}
+
+fn is_disabled(op: &OpRegistration, disabled: &[String]) -> bool {
+    op.spec
+        .mcp_tool
+        .is_some_and(|tool| disabled.iter().any(|name| name == tool))
+}
+
+// A web op answers with the rendered text of its result, every other op with structured JSON. An
+// inline image or PDF is sent once, as a content block; the structured part drops its bytes.
+fn success(op: &OpRegistration, value: Value) -> Result<CallToolResult, Error> {
+    if let Some(render) = text_render(op.spec.name) {
+        let text = render(&value)?;
+
+        return Ok(CallToolResult::success(vec![ContentBlock::text(text)]));
+    }
+
+    let Value::Object(mut fields) = value else {
+        return Ok(CallToolResult::structured(value));
+    };
+    let inline = fields
+        .get(INLINE_FIELD)
+        .and_then(Value::as_str)
+        .zip(fields.get(MIME_FIELD).and_then(Value::as_str))
+        .and_then(|(data, mime)| file_block(data, mime));
+    let Some(block) = inline else {
+        return Ok(CallToolResult::structured(Value::Object(fields)));
+    };
+
+    fields.remove(INLINE_FIELD);
+    let mut result = CallToolResult::structured(Value::Object(fields));
+    result.content = vec![block];
+
+    Ok(result)
+}
+
+fn file_block(data: &str, mime: &str) -> Option<ContentBlock> {
+    if mime.starts_with("image/") {
+        return Some(ContentBlock::image(data, mime));
+    }
+
+    (mime == PDF_MIME).then(|| {
+        ContentBlock::resource(ResourceContents::blob(data, PDF_URI).with_mime_type(PDF_MIME))
+    })
 }
 
 pub fn router(app: Arc<App>) -> Router {

@@ -9,15 +9,21 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{OpRegistration, invalid, output, parse};
+use super::{OpRegistration, find_mcp, invalid, output, parse};
 use crate::{
     app::Ctx,
     services::{backups::PASSPHRASE_SECRET, sandbox},
 };
 
-// The listener and the socket are bound once at start.
-const RESTART_REQUIRED: [&str; 2] = ["server.bind", "server.socket"];
+// The listener and the socket are bound once at start; the auth gate reads the rest at start.
+const RESTART_REQUIRED: [&str; 4] = [
+    "server.bind",
+    "server.socket",
+    "server.public_url",
+    "server.extension_id",
+];
 const SANDBOX_MODE: &str = "sandbox.mode";
+const DISABLED_TOOLS: &str = "mcp.disabled_tools";
 
 static GET: OperationSpec = OperationSpec {
     name: "settings.get",
@@ -30,7 +36,7 @@ static GET: OperationSpec = OperationSpec {
     },
     cli: &["settings", "get"],
     cli_positional: &[],
-    mcp_tool: Some("settings_get"),
+    mcp_tool: None,
     read_only: true,
     capability: None,
     input_schema: schema::<Empty>,
@@ -48,7 +54,7 @@ static SET: OperationSpec = OperationSpec {
     },
     cli: &["settings", "set"],
     cli_positional: &[],
-    mcp_tool: Some("settings_set"),
+    mcp_tool: None,
     read_only: false,
     capability: None,
     input_schema: schema::<BTreeMap<String, Value>>,
@@ -105,6 +111,10 @@ fn get(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
 fn set(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
     async move {
         let mut changes: BTreeMap<String, Value> = parse(input)?;
+
+        if let Some(value) = changes.get(DISABLED_TOOLS) {
+            check_disabled_tools(value)?;
+        }
 
         // A secret lives in the vault, never in config.toml.
         let passphrase = changes
@@ -163,6 +173,18 @@ fn set(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
         })
     }
     .boxed()
+}
+
+fn check_disabled_tools(value: &Value) -> Result<(), Error> {
+    let Ok(names) = serde_json::from_value::<Vec<String>>(value.clone()) else {
+        // The settings layer rejects a value of the wrong shape.
+        return Ok(());
+    };
+
+    match names.iter().find(|name| find_mcp(name).is_none()) {
+        Some(name) => Err(invalid(DISABLED_TOOLS, &format!("unknown tool {name}"))),
+        None => Ok(()),
+    }
 }
 
 fn source_names(sources: &Sources) -> BTreeMap<String, String> {

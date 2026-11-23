@@ -11,9 +11,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use toml_edit::{DocumentMut, Item, Table, ser::ValueSerializer};
 
+use crate::web::{FetchProxy, MAX_SEARCH_LIMIT, SearchEngine};
 use crate::{
-    AdmissionMode, BackendKind, CaptchaPolicy, Error, KeySource, LocalTime, SandboxMode, Theme,
-    Toolset, UsdMicros, range_message,
+    AdmissionMode, BackendKind, BuildSource, CaptchaPolicy, Error, KeySource, LocalTime,
+    SandboxMode, Theme, Toolset, UsdMicros, range_message,
 };
 
 #[cfg(test)]
@@ -42,6 +43,39 @@ const DEFAULT_BITWARDEN_URL: &str = "https://vault.bitwarden.com";
 const LOCAL_HTTP_PREFIXES: [&str; 2] = ["http://localhost", "http://127.0.0.1"];
 const BITWARDEN_URL_MESSAGE: &str =
     "must be an https URL, for example https://vault.bitwarden.com (http only for localhost)";
+const EXTENSION_ID_LEN: usize = 32;
+const EXTENSION_ID_MESSAGE: &str =
+    "must be a Chrome extension id: 32 letters a to p, as shown on chrome://extensions";
+const DEFAULT_MCP_LOG_MAX_KB: u32 = 64;
+const MIN_MCP_LOG_MAX_KB: u64 = 1;
+const MAX_MCP_LOG_MAX_KB: u64 = 1024;
+const DEFAULT_MCP_LOG_MAX_ROWS: u32 = 100_000;
+const MIN_MCP_LOG_MAX_ROWS: u64 = 1_000;
+const MAX_MCP_LOG_MAX_ROWS: u64 = 10_000_000;
+const DEFAULT_FETCH_PROFILE: &str = "fetch";
+const DEFAULT_FETCH_ENGINES: [BuildSource; 3] = [
+    BuildSource::FingerprintChromium,
+    BuildSource::Camoufox,
+    BuildSource::System,
+];
+const DEFAULT_FETCH_TIMEOUT_S: u64 = 180;
+const MIN_FETCH_TIMEOUT_S: u64 = 5;
+const MAX_FETCH_TIMEOUT_S: u64 = 600;
+const DEFAULT_FETCH_ATTEMPT_TIMEOUT_S: u64 = 90;
+const DEFAULT_FETCH_CHALLENGE_WAIT_S: u64 = 10;
+const MAX_FETCH_CHALLENGE_WAIT_S: u64 = 60;
+const DEFAULT_FETCH_PAGE_KB: u32 = 256;
+const MIN_FETCH_PAGE_KB: u64 = 16;
+const MAX_FETCH_PAGE_KB: u64 = 4_096;
+const DEFAULT_FETCH_MAX_TEXT_KB: u32 = 2_048;
+const MAX_FETCH_MAX_TEXT_KB: u64 = 16_384;
+const DEFAULT_FETCH_CACHE_TTL_S: u64 = 600;
+const DEFAULT_SEARCH_LIMIT: u32 = 10;
+const MIN_SEARCH_LIMIT: u64 = 1;
+const DEFAULT_MCP_CALLS_DAYS: u32 = 7;
+const MIN_MCP_CALLS_DAYS: u64 = 1;
+const MAX_MCP_CALLS_DAYS: u64 = 365;
+const FETCH_ENGINES_MESSAGE: &str = "name at least one browser, for example fingerprint_chromium";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
@@ -66,6 +100,8 @@ pub struct Settings {
     pub storage: StorageSettings,
     pub client: ClientSettings,
     pub mcp: McpSettings,
+    pub fetch: FetchSettings,
+    pub search: SearchSettings,
     pub oneshot: OneshotSettings,
     pub results: ResultsSettings,
     pub artifacts: ArtifactSettings,
@@ -88,6 +124,9 @@ pub struct Settings {
 pub struct ServerSettings {
     pub bind: SocketAddr,
     pub socket: Option<PathBuf>,
+    // Where clients reach this daemon (https://brr.example.com); the issuer and resource of OAuth.
+    pub public_url: Option<String>,
+    pub extension_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,6 +231,32 @@ pub struct ClientSettings {
 #[serde(default, deny_unknown_fields)]
 pub struct McpSettings {
     pub default_toolsets: Vec<Toolset>,
+    pub disabled_tools: Vec<String>,
+    pub log_calls: bool,
+    pub log_max_kb: u32,
+    pub log_max_rows: u32,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct FetchSettings {
+    pub profile: String,
+    pub engines: Vec<BuildSource>,
+    pub proxy: FetchProxy,
+    pub solve_captcha: bool,
+    pub timeout_s: u64,
+    pub attempt_timeout_s: u64,
+    pub challenge_wait_s: u64,
+    pub page_kb: u32,
+    pub max_text_kb: u32,
+    pub cache_ttl_s: u64,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct SearchSettings {
+    pub engine: SearchEngine,
+    pub limit: u32,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -280,6 +345,7 @@ pub struct RetentionSettings {
     pub free_disk_floor_gb: u64,
     pub unused_days: u32,
     pub events_days: u32,
+    pub mcp_calls_days: u32,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -313,6 +379,8 @@ impl Default for ServerSettings {
         ServerSettings {
             bind: SocketAddr::from((Ipv4Addr::LOCALHOST, DEFAULT_PORT)),
             socket: None,
+            public_url: None,
+            extension_id: None,
         }
     }
 }
@@ -411,6 +479,36 @@ impl Default for McpSettings {
     fn default() -> McpSettings {
         McpSettings {
             default_toolsets: Toolset::ALL.to_vec(),
+            disabled_tools: Vec::new(),
+            log_calls: true,
+            log_max_kb: DEFAULT_MCP_LOG_MAX_KB,
+            log_max_rows: DEFAULT_MCP_LOG_MAX_ROWS,
+        }
+    }
+}
+
+impl Default for FetchSettings {
+    fn default() -> FetchSettings {
+        FetchSettings {
+            profile: DEFAULT_FETCH_PROFILE.to_string(),
+            engines: DEFAULT_FETCH_ENGINES.to_vec(),
+            proxy: FetchProxy::Auto,
+            solve_captcha: true,
+            timeout_s: DEFAULT_FETCH_TIMEOUT_S,
+            attempt_timeout_s: DEFAULT_FETCH_ATTEMPT_TIMEOUT_S,
+            challenge_wait_s: DEFAULT_FETCH_CHALLENGE_WAIT_S,
+            page_kb: DEFAULT_FETCH_PAGE_KB,
+            max_text_kb: DEFAULT_FETCH_MAX_TEXT_KB,
+            cache_ttl_s: DEFAULT_FETCH_CACHE_TTL_S,
+        }
+    }
+}
+
+impl Default for SearchSettings {
+    fn default() -> SearchSettings {
+        SearchSettings {
+            engine: SearchEngine::Duckduckgo,
+            limit: DEFAULT_SEARCH_LIMIT,
         }
     }
 }
@@ -518,6 +616,7 @@ impl Default for RetentionSettings {
             free_disk_floor_gb: 5,
             unused_days: 30,
             events_days: 30,
+            mcp_calls_days: DEFAULT_MCP_CALLS_DAYS,
         }
     }
 }
@@ -651,6 +750,61 @@ impl Settings {
                 1,
                 1440,
             ),
+            (
+                "mcp.log_max_kb",
+                self.mcp.log_max_kb.into(),
+                MIN_MCP_LOG_MAX_KB,
+                MAX_MCP_LOG_MAX_KB,
+            ),
+            (
+                "mcp.log_max_rows",
+                self.mcp.log_max_rows.into(),
+                MIN_MCP_LOG_MAX_ROWS,
+                MAX_MCP_LOG_MAX_ROWS,
+            ),
+            (
+                "fetch.timeout_s",
+                self.fetch.timeout_s,
+                MIN_FETCH_TIMEOUT_S,
+                MAX_FETCH_TIMEOUT_S,
+            ),
+            (
+                "fetch.attempt_timeout_s",
+                self.fetch.attempt_timeout_s,
+                MIN_FETCH_TIMEOUT_S,
+                MAX_FETCH_TIMEOUT_S,
+            ),
+            (
+                "fetch.challenge_wait_s",
+                self.fetch.challenge_wait_s,
+                0,
+                MAX_FETCH_CHALLENGE_WAIT_S,
+            ),
+            (
+                "fetch.page_kb",
+                self.fetch.page_kb.into(),
+                MIN_FETCH_PAGE_KB,
+                MAX_FETCH_PAGE_KB,
+            ),
+            (
+                "fetch.max_text_kb",
+                self.fetch.max_text_kb.into(),
+                MIN_FETCH_PAGE_KB,
+                MAX_FETCH_MAX_TEXT_KB,
+            ),
+            ("fetch.cache_ttl_s", self.fetch.cache_ttl_s, 0, MAX_WAIT_S),
+            (
+                "search.limit",
+                self.search.limit.into(),
+                MIN_SEARCH_LIMIT,
+                u64::from(MAX_SEARCH_LIMIT),
+            ),
+            (
+                "retention.mcp_calls_days",
+                self.retention.mcp_calls_days.into(),
+                MIN_MCP_CALLS_DAYS,
+                MAX_MCP_CALLS_DAYS,
+            ),
         ];
 
         for (field, value, min, max) in bounds {
@@ -683,6 +837,18 @@ impl Settings {
                 "name at least one toolset".to_string(),
             ));
         }
+        if self.fetch.engines.is_empty() {
+            return Err(invalid_argument(
+                "fetch.engines",
+                FETCH_ENGINES_MESSAGE.to_string(),
+            ));
+        }
+        if self.fetch.max_text_kb < self.fetch.page_kb {
+            return Err(invalid_argument(
+                "fetch.max_text_kb",
+                format!("must be at least {}", self.fetch.page_kb),
+            ));
+        }
         if self.oneshot.profile.trim().is_empty() {
             return Err(invalid_argument(
                 "oneshot.profile",
@@ -713,6 +879,25 @@ impl Settings {
             return Err(invalid_argument(
                 "server.socket",
                 "must be an absolute path, for example /run/user/1000/brr/brr.sock".to_string(),
+            ));
+        }
+        if self.server.public_url.as_ref().is_some_and(|url| {
+            !URL_SCHEMES.iter().any(|scheme| {
+                url.strip_prefix(scheme)
+                    .is_some_and(|rest| !rest.is_empty())
+            })
+        }) {
+            return Err(invalid_argument(
+                "server.public_url",
+                URL_MESSAGE.to_string(),
+            ));
+        }
+        if self.server.extension_id.as_ref().is_some_and(|id| {
+            id.len() != EXTENSION_ID_LEN || !id.chars().all(|c| ('a'..='p').contains(&c))
+        }) {
+            return Err(invalid_argument(
+                "server.extension_id",
+                EXTENSION_ID_MESSAGE.to_string(),
             ));
         }
 

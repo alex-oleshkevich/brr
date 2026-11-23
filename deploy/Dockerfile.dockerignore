@@ -5,3 +5,4 @@ web/.svelte-kit/
 extension/dist/
 var/
 .git/
+.envrc

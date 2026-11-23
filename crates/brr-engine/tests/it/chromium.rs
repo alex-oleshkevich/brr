@@ -49,6 +49,8 @@ pub fn spec(chrome: PathBuf, dir: &Path, instance_id: InstanceId) -> LaunchSpec 
         network_buffer: 1000,
         camoufox: None,
         sandbox: None,
+        fingerprint_seed: None,
+        passkeys: Vec::new(),
     }
 }
 

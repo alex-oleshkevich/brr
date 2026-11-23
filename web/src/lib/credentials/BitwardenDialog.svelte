@@ -93,6 +93,7 @@
             </span>
             <span class="badges">
               {#if item.has_totp}<Badge>TOTP</Badge>{/if}
+              {#if item.passkeys.length > 0}<Badge>Passkey · {[...new Set(item.passkeys.map((p) => p.rp_id))].join(', ')}</Badge>{/if}
               {#if item.linked}<Badge tone="success">Already linked</Badge>{/if}
             </span>
           </label>

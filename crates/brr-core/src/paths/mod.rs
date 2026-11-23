@@ -23,6 +23,7 @@ const DB_FILE: &str = "brr.db";
 const SOCKET_FILE: &str = "brr.sock";
 const LOCK_FILE: &str = "daemon.lock";
 const VAULT_KEY_FILE: &str = "vault.key";
+const OPERATOR_KEY_FILE: &str = "operator.key";
 const PROFILES_DIR: &str = "profiles";
 const EPHEMERAL_DIR: &str = "ephemeral";
 const BUILDS_DIR: &str = "builds";
@@ -87,6 +88,10 @@ impl Paths {
 
     pub fn vault_key_file(&self) -> PathBuf {
         self.data_dir.join(VAULT_KEY_FILE)
+    }
+
+    pub fn operator_key_file(&self) -> PathBuf {
+        self.config_dir.join(OPERATOR_KEY_FILE)
     }
 
     pub fn profiles_dir(&self) -> PathBuf {

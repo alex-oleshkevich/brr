@@ -31,6 +31,7 @@ const CAPTCHA_FAILED: Expected = ("CaptchaFailed", 422, 20);
 const STORAGE_UNAVAILABLE: Expected = ("StorageUnavailable", 503, 21);
 const TIMEOUT: Expected = ("Timeout", 504, 22);
 const BITWARDEN_LOCKED: Expected = ("BitwardenLocked", 409, 23);
+const UNAUTHORIZED: Expected = ("Unauthorized", 401, 25);
 const INTERNAL: Expected = ("Internal", 500, 1);
 
 const CONFLICT_PROFILE_LOCKED_MESSAGE: &str =
@@ -61,6 +62,7 @@ const UNKNOWN_CODE: &str = "FromTheFuture";
 #[test_case(Error::StorageUnavailable { message: "m".into() }, STORAGE_UNAVAILABLE)]
 #[test_case(Error::Timeout { after_ms: 5 }, TIMEOUT)]
 #[test_case(Error::BitwardenLocked, BITWARDEN_LOCKED)]
+#[test_case(Error::Unauthorized, UNAUTHORIZED)]
 #[test_case(Error::Internal { message: "m".into() }, INTERNAL)]
 fn error_maps_to_code_status_and_exit(error: Error, expected: Expected) {
     assert_eq!(

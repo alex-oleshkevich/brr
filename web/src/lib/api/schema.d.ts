@@ -835,6 +835,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mcp/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List logged MCP calls, newest first */
+        get: operations["mcp_call.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mcp/calls/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show one logged MCP call */
+        get: operations["mcp_call.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mcp/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the MCP tools and whether Settings leaves each one enabled */
+        get: operations["mcp.tools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/oauth/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the OAuth grants agents hold, newest first */
+        get: operations["oauth_grant.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/oauth/grants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke an OAuth grant, or every grant with the id `all`; its agent must connect again */
+        delete: operations["oauth_grant.revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/oneshot/content": {
         parameters: {
             query?: never;
@@ -844,7 +929,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open a URL in a throwaway browser context and return its rendered HTML */
+        /** Open a URL or render posted HTML in a throwaway browser context and return its rendered HTML */
         post: operations["oneshot.content"];
         delete?: never;
         options?: never;
@@ -861,7 +946,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open a URL in a throwaway browser context and list its links */
+        /** Open a URL or render posted HTML in a throwaway browser context and list its links */
         post: operations["oneshot.links"];
         delete?: never;
         options?: never;
@@ -878,7 +963,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open a URL in a throwaway browser context and return its main content as Markdown */
+        /** Open a URL or render posted HTML in a throwaway browser context and return its main content as Markdown */
         post: operations["oneshot.markdown"];
         delete?: never;
         options?: never;
@@ -895,7 +980,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open a URL in a throwaway browser context and save it as MHTML (Chromium only) */
+        /** Open a URL or render posted HTML in a throwaway browser context and save it as MHTML (Chromium only) */
         post: operations["oneshot.mhtml"];
         delete?: never;
         options?: never;
@@ -912,7 +997,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open a URL in a throwaway browser context and print it to PDF (Chromium only) */
+        /** Open a URL or render posted HTML in a throwaway browser context and print it to PDF (Chromium only) */
         post: operations["oneshot.pdf"];
         delete?: never;
         options?: never;
@@ -929,7 +1014,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open a URL in a throwaway browser context and screenshot it */
+        /** Open a URL or render posted HTML in a throwaway browser context and screenshot it */
         post: operations["oneshot.screenshot"];
         delete?: never;
         options?: never;
@@ -2316,6 +2401,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/web/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open a URL in a throwaway fingerprinted browser and return its main content as an ARIA YAML tree (PDFs as text); escalates to the next browser when the site blocks, pages long results by cursor */
+        post: operations["web.fetch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/web/fetch-many": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fetch up to 10 URLs at once like web_fetch, one result or error per URL */
+        post: operations["web.fetch_many"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/web/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search Google, DuckDuckGo or Brave in a throwaway browser and return the organic results */
+        post: operations["web.search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2431,6 +2567,34 @@ export interface components {
         };
         /** @enum {string} */
         AttachVia: "extension";
+        Attempt: {
+            engine: components["schemas"]["BuildSource"];
+            /** Format: uint64 */
+            ms: number;
+            result: components["schemas"]["AttemptOutcome"];
+        };
+        AttemptOutcome: {
+            /** @constant */
+            outcome: "ok";
+        } | {
+            /** @constant */
+            outcome: "skipped";
+            reason: string;
+        } | {
+            /** @constant */
+            outcome: "blocked";
+            reason: components["schemas"]["BlockReason"];
+        } | {
+            code: string;
+            message: string;
+            /** @constant */
+            outcome: "failed";
+        };
+        AuthInfo: {
+            enabled: boolean;
+            oauth: boolean;
+            public_url?: string | null;
+        };
         Available: {
             channel?: string | null;
             source: components["schemas"]["BuildSource"];
@@ -2531,6 +2695,7 @@ export interface components {
             id: string;
             linked?: components["schemas"]["CredentialId"] | null;
             name: string;
+            passkeys: components["schemas"]["PasskeyInfo"][];
             uris: string[];
             username: string;
         };
@@ -2564,6 +2729,8 @@ export interface components {
             synced_at?: number | null;
             unlocked: boolean;
         };
+        /** @enum {string} */
+        BlockReason: "http_403" | "http_429" | "http_503" | "challenge" | "captcha" | "captcha_budget" | "no_results_markup";
         Build: {
             capabilities: components["schemas"]["Capability"][];
             channel?: string | null;
@@ -2664,7 +2831,7 @@ export interface components {
         /** @enum {string} */
         Button: "left" | "right" | "middle";
         /** @enum {string} */
-        Capability: "pdf" | "mhtml" | "screencast" | "unpacked_extensions" | "har" | "request_interception" | "fingerprint_config";
+        Capability: "pdf" | "mhtml" | "screencast" | "unpacked_extensions" | "har" | "request_interception" | "fingerprint_config" | "passkeys";
         CaptchaBalanceInput: {
             refresh?: boolean | null;
         };
@@ -2673,6 +2840,10 @@ export interface components {
             balance_usd_micros: number;
             /** Format: int64 */
             fetched_at: number;
+        };
+        CaptchaOutcome: {
+            captcha_type: components["schemas"]["CaptchaType"];
+            solved_by: components["schemas"]["SolvedBy2"];
         };
         /** @enum {string} */
         CaptchaPolicy: "off" | "on_demand" | "auto" | "human";
@@ -2760,6 +2931,7 @@ export interface components {
             /** @default null */
             headers: components["schemas"]["JsonText_Map_of_string"] | null;
             hide?: string | null;
+            html?: string | null;
             js?: string | null;
             landscape?: boolean | null;
             locale?: string | null;
@@ -2788,7 +2960,7 @@ export interface components {
             transparent?: boolean | null;
             tz?: string | null;
             ua?: string | null;
-            url: string;
+            url?: string | null;
             wait_for?: string | null;
             wait_until?: components["schemas"]["WaitUntil"] | null;
         };
@@ -2860,6 +3032,8 @@ export interface components {
             ts: number;
             url?: string | null;
         };
+        /** @enum {string} */
+        ContentMode: "main" | "full";
         ContentOut: {
             content: string;
             url: string;
@@ -2873,6 +3047,8 @@ export interface components {
              */
             adblock_lists: string[];
         };
+        /** @enum {string} */
+        ContentType: "page" | "pdf";
         Cookie: {
             domain: string;
             /** Format: double */
@@ -2916,6 +3092,7 @@ export interface components {
             id: components["schemas"]["CredentialId"];
             last_login?: components["schemas"]["LastLogin"] | null;
             login_url?: string | null;
+            passkeys: components["schemas"]["PasskeyInfo"][];
             profile_ids: components["schemas"]["ProfileId"][];
             selectors: components["schemas"]["CredentialSelectors"];
             site: string;
@@ -3464,6 +3641,13 @@ export interface components {
             };
             /** @constant */
             kind: "settings.changed";
+        } | {
+            data: {
+                /** Format: uint32 */
+                revoked_grants: number;
+            };
+            /** @constant */
+            kind: "auth.key_rotated";
         };
         EventsListInput: {
             cursor?: string | null;
@@ -3573,6 +3757,114 @@ export interface components {
             amo_api: string;
             /** @default https://clients2.google.com/service/update2/crx */
             cws_update_url: string;
+        };
+        FetchManyItem: {
+            result: components["schemas"]["FetchResult"];
+            /** @constant */
+            status: "ok";
+        } | {
+            code: string;
+            message: string;
+            /** @constant */
+            status: "error";
+            url: string;
+        };
+        FetchManyParams: {
+            /** Format: uint8 */
+            concurrency?: number | null;
+            engines?: components["schemas"]["BuildSource"][] | null;
+            locale?: string | null;
+            mode?: components["schemas"]["ContentMode"] | null;
+            proxy?: string | null;
+            /** Format: uint64 */
+            timeout?: number | null;
+            urls: string[];
+        };
+        FetchManyResult: {
+            results: components["schemas"]["FetchManyItem"][];
+        };
+        FetchParams: {
+            cursor?: string | null;
+            engines?: components["schemas"]["BuildSource"][] | null;
+            keep?: boolean | null;
+            locale?: string | null;
+            mode?: components["schemas"]["ContentMode"] | null;
+            proxy?: string | null;
+            /** Format: uint64 */
+            timeout?: number | null;
+            url: string;
+        };
+        FetchProxy: ("off" | "auto") | {
+            proxy_id: components["schemas"]["ProxyId"];
+        } | {
+            pool_id: components["schemas"]["PoolId"];
+        };
+        FetchResult: {
+            attempts: components["schemas"]["Attempt"][];
+            build_id: components["schemas"]["BuildId"];
+            build_version: string;
+            captcha?: components["schemas"]["CaptchaOutcome"] | null;
+            content_type: components["schemas"]["ContentType"];
+            engine: components["schemas"]["BuildSource"];
+            final_url: string;
+            instance_id?: components["schemas"]["InstanceId"] | null;
+            next_cursor?: string | null;
+            proxy?: string | null;
+            /** Format: uint16 */
+            status?: number | null;
+            tab_id?: components["schemas"]["TabId"] | null;
+            text: string;
+            text_truncated: boolean;
+            title: string;
+            /** Format: uint32 */
+            total_bytes: number;
+            url: string;
+        };
+        FetchSettings: {
+            /**
+             * Format: uint64
+             * @default 90
+             */
+            attempt_timeout_s: number;
+            /**
+             * Format: uint64
+             * @default 600
+             */
+            cache_ttl_s: number;
+            /**
+             * Format: uint64
+             * @default 10
+             */
+            challenge_wait_s: number;
+            /**
+             * @default [
+             *       "fingerprint_chromium",
+             *       "camoufox",
+             *       "system"
+             *     ]
+             */
+            engines: components["schemas"]["BuildSource"][];
+            /**
+             * Format: uint32
+             * @default 2048
+             */
+            max_text_kb: number;
+            /**
+             * Format: uint32
+             * @default 256
+             */
+            page_kb: number;
+            /** @default fetch */
+            profile: string;
+            /** @default auto */
+            proxy: components["schemas"]["FetchProxy"];
+            /** @default true */
+            solve_captcha: boolean;
+            /**
+             * Format: uint64
+             * @default 180
+             */
+            timeout_s: number;
         };
         FieldChange: {
             field: string;
@@ -4066,6 +4358,53 @@ export interface components {
         };
         /** @enum {string} */
         LoginStatus: "unknown" | "ok" | "failed";
+        McpCall: {
+            args: unknown;
+            client_id: components["schemas"]["ClientId"];
+            client_label: string;
+            /** Format: uint64 */
+            duration_ms: number;
+            error_code?: string | null;
+            error_message?: string | null;
+            id: components["schemas"]["McpCallId"];
+            ok: boolean;
+            result?: unknown;
+            tool: string;
+            /** Format: int64 */
+            ts: number;
+        };
+        McpCallGetInput: {
+            id: components["schemas"]["McpCallId"];
+        };
+        McpCallId: string;
+        McpCallListInput: {
+            client_id?: components["schemas"]["ClientId"] | null;
+            cursor?: string | null;
+            /** Format: uint32 */
+            limit?: number | null;
+            ok?: boolean | null;
+            /** Format: int64 */
+            since?: number | null;
+            tool?: string | null;
+            /** Format: int64 */
+            until?: number | null;
+        };
+        McpCallListOutput: {
+            calls: components["schemas"]["McpCallSummary"][];
+            next_cursor?: string | null;
+        };
+        McpCallSummary: {
+            client_id: components["schemas"]["ClientId"];
+            client_label: string;
+            /** Format: uint64 */
+            duration_ms: number;
+            error_code?: string | null;
+            id: components["schemas"]["McpCallId"];
+            ok: boolean;
+            tool: string;
+            /** Format: int64 */
+            ts: number;
+        };
         McpSettings: {
             /**
              * @default [
@@ -4077,10 +4416,36 @@ export interface components {
              *       "credentials",
              *       "captcha",
              *       "storage",
-             *       "system"
+             *       "system",
+             *       "web"
              *     ]
              */
             default_toolsets: components["schemas"]["Toolset"][];
+            /** @default [] */
+            disabled_tools: string[];
+            /** @default true */
+            log_calls: boolean;
+            /**
+             * Format: uint32
+             * @default 64
+             */
+            log_max_kb: number;
+            /**
+             * Format: uint32
+             * @default 100000
+             */
+            log_max_rows: number;
+        };
+        McpToolInfo: {
+            enabled: boolean;
+            name: string;
+            op: string;
+            read_only: boolean;
+            summary: string;
+            toolset: components["schemas"]["Toolset"];
+        };
+        McpToolsOutput: {
+            tools: components["schemas"]["McpToolInfo"][];
         };
         MessagesOut: {
             messages: components["schemas"]["ConsoleMessage"][];
@@ -4121,6 +4486,25 @@ export interface components {
             status?: number | null;
             url: string;
         };
+        OauthGrant: {
+            client_name: string;
+            /** Format: int64 */
+            created_at: number;
+            id: string;
+            /** Format: int64 */
+            last_used_at?: number | null;
+            redirect_host: string;
+        };
+        OauthGrantListOutput: {
+            grants: components["schemas"]["OauthGrant"][];
+        };
+        OauthGrantRevokeInput: {
+            id: string;
+        };
+        OauthGrantRevokeOutput: {
+            /** Format: uint32 */
+            revoked: number;
+        };
         OneshotSettings: {
             /**
              * Format: uint64
@@ -4137,6 +4521,10 @@ export interface components {
         };
         /** @enum {string} */
         Order: "asc" | "desc";
+        PasskeyInfo: {
+            rp_id: string;
+            user_name?: string | null;
+        };
         /** @enum {string} */
         PasswordCsvFormat: "chrome" | "firefox";
         Pool: {
@@ -4308,6 +4696,8 @@ export interface components {
             name: string;
         };
         ProfileSettings: {
+            /** @default null */
+            admission: components["schemas"]["AdmissionMode"] | null;
             /** @default [] */
             args: string[];
             /** @default false */
@@ -4329,6 +4719,8 @@ export interface components {
             env: {
                 [key: string]: string;
             };
+            /** @default false */
+            exclusive: boolean;
             /** @default null */
             fingerprint: components["schemas"]["Fingerprint"] | null;
             /** @default false */
@@ -4349,8 +4741,15 @@ export interface components {
             prefs: {
                 [key: string]: unknown;
             };
+            /**
+             * Format: uint8
+             * @default null
+             */
+            priority: number | null;
             /** @default null */
             proxy: components["schemas"]["ProxyChoice"] | null;
+            /** @default true */
+            restore_tabs: boolean;
             /**
              * @default {
              *       "artifacts_max_age_days": null,
@@ -4360,6 +4759,8 @@ export interface components {
             retention: components["schemas"]["RetentionOverrides"];
             /** @default null */
             screen: components["schemas"]["Size"] | null;
+            /** @default null */
+            start_url: string | null;
             /** @default null */
             timezone: string | null;
             /** @default null */
@@ -4475,6 +4876,8 @@ export interface components {
             queued_at: number;
         };
         /** @enum {string} */
+        Recency: "day" | "week" | "month" | "year";
+        /** @enum {string} */
         ReleaseReason: "released" | "client_ended" | "tab_closed" | "instance_stopped" | "instance_crashed" | "daemon_restart" | "transferred";
         ReserveMb: {
             /**
@@ -4551,6 +4954,11 @@ export interface components {
             free_disk_floor_gb: number;
             /**
              * Format: uint32
+             * @default 7
+             */
+            mcp_calls_days: number;
+            /**
+             * Format: uint32
              * @default 30
              */
             unused_days: number;
@@ -4591,6 +4999,43 @@ export interface components {
             shm_mb: number;
         };
         ScreenSize: string;
+        /** @enum {string} */
+        SearchEngine: "google" | "duckduckgo" | "brave";
+        SearchHit: {
+            snippet: string;
+            title: string;
+            url: string;
+        };
+        SearchParams: {
+            engine?: components["schemas"]["SearchEngine"] | null;
+            engines?: components["schemas"]["BuildSource"][] | null;
+            /** Format: uint32 */
+            limit?: number | null;
+            locale?: string | null;
+            proxy?: string | null;
+            query: string;
+            recency?: components["schemas"]["Recency"] | null;
+            region?: string | null;
+            /** Format: uint64 */
+            timeout?: number | null;
+        };
+        SearchResult: {
+            attempts: components["schemas"]["Attempt"][];
+            browser: components["schemas"]["BuildSource"];
+            engine: components["schemas"]["SearchEngine"];
+            proxy?: string | null;
+            query: string;
+            results: components["schemas"]["SearchHit"][];
+        };
+        SearchSettings: {
+            /** @default duckduckgo */
+            engine: components["schemas"]["SearchEngine"];
+            /**
+             * Format: uint32
+             * @default 10
+             */
+            limit: number;
+        };
         SecretStatus: {
             hint?: string | null;
             set: boolean;
@@ -4601,6 +5046,10 @@ export interface components {
         ServerSettings: {
             /** @default 127.0.0.1:9898 */
             bind: string;
+            /** @default null */
+            extension_id: string | null;
+            /** @default null */
+            public_url: string | null;
             /** @default null */
             socket: string | null;
         };
@@ -4704,6 +5153,25 @@ export interface components {
             extensions: components["schemas"]["ExtensionsSettings"];
             /**
              * @default {
+             *       "attempt_timeout_s": 90,
+             *       "cache_ttl_s": 600,
+             *       "challenge_wait_s": 10,
+             *       "engines": [
+             *         "fingerprint_chromium",
+             *         "camoufox",
+             *         "system"
+             *       ],
+             *       "max_text_kb": 2048,
+             *       "page_kb": 256,
+             *       "profile": "fetch",
+             *       "proxy": "auto",
+             *       "solve_captcha": true,
+             *       "timeout_s": 180
+             *     }
+             */
+            fetch: components["schemas"]["FetchSettings"];
+            /**
+             * @default {
              *       "grace_s": 60,
              *       "instance_min": 30,
              *       "tab_min": 15
@@ -4755,8 +5223,13 @@ export interface components {
              *         "credentials",
              *         "captcha",
              *         "storage",
-             *         "system"
-             *       ]
+             *         "system",
+             *         "web"
+             *       ],
+             *       "disabled_tools": [],
+             *       "log_calls": true,
+             *       "log_max_kb": 64,
+             *       "log_max_rows": 100000
              *     }
              */
             mcp: components["schemas"]["McpSettings"];
@@ -4788,6 +5261,7 @@ export interface components {
              *       "download_max_mb": 2048,
              *       "events_days": 30,
              *       "free_disk_floor_gb": 5,
+             *       "mcp_calls_days": 7,
              *       "unused_days": 30
              *     }
              */
@@ -4805,7 +5279,16 @@ export interface components {
             sandbox: components["schemas"]["SandboxSettings"];
             /**
              * @default {
+             *       "engine": "duckduckgo",
+             *       "limit": 10
+             *     }
+             */
+            search: components["schemas"]["SearchSettings"];
+            /**
+             * @default {
              *       "bind": "127.0.0.1:9898",
+             *       "extension_id": null,
+             *       "public_url": null,
              *       "socket": null
              *     }
              */
@@ -4891,6 +5374,8 @@ export interface components {
         };
         /** @enum {string} */
         SolvedBy: "provider" | "human";
+        /** @enum {string} */
+        SolvedBy2: "provider" | "human";
         Step: {
             /**
              * @description The tool's own arguments. Set `tab_id`; `client_id` is not allowed here, pass it on batch_run.
@@ -4973,6 +5458,8 @@ export interface components {
             events: number;
             /** Format: uint32 */
             extensions: number;
+            /** Format: uint32 */
+            mcp_calls: number;
         };
         SweepGroup: {
             /** Format: uint64 */
@@ -4994,12 +5481,13 @@ export interface components {
             groups: components["schemas"]["SweepGroup"][];
         };
         /** @enum {string} */
-        SweepRule: "artifacts_age" | "artifacts_size" | "ephemeral_leftovers" | "unused_builds" | "unused_extensions" | "events_age" | "captcha_solves_age";
+        SweepRule: "artifacts_age" | "artifacts_size" | "ephemeral_leftovers" | "unused_builds" | "unused_extensions" | "events_age" | "captcha_solves_age" | "mcp_calls_age";
         SystemDoctorOutput: {
             checks: components["schemas"]["Check"][];
         };
         SystemInfo: {
             at_capacity: boolean;
+            auth: components["schemas"]["AuthInfo"];
             /** Format: uint32 */
             browsers_running: number;
             config_path: string;
@@ -5154,6 +5642,7 @@ export interface components {
         };
         TabLoginInput: {
             credential_id: components["schemas"]["CredentialId"];
+            submit?: boolean | null;
             tab_id?: components["schemas"]["TabId"] | null;
             /** Format: uint64 */
             timeout?: number | null;
@@ -5360,7 +5849,7 @@ export interface components {
         /** @enum {string} */
         Theme: "system" | "light" | "dark";
         /** @enum {string} */
-        Toolset: "browser" | "instances" | "profiles" | "builds" | "network" | "credentials" | "captcha" | "storage" | "system";
+        Toolset: "browser" | "instances" | "profiles" | "builds" | "network" | "credentials" | "captcha" | "storage" | "system" | "web";
         Traffic: {
             /** Format: uint64 */
             received_bytes: number;
@@ -7675,6 +8164,165 @@ export interface operations {
             };
         };
     };
+    "mcp_call.list": {
+        parameters: {
+            query?: {
+                client_id?: components["schemas"]["ClientId"] | null;
+                cursor?: string | null;
+                limit?: number | null;
+                ok?: boolean | null;
+                since?: number | null;
+                tool?: string | null;
+                until?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpCallListOutput"];
+                };
+            };
+            /** @description error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "mcp_call.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpCall"];
+                };
+            };
+            /** @description error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "mcp.tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpToolsOutput"];
+                };
+            };
+            /** @description error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "oauth_grant.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OauthGrantListOutput"];
+                };
+            };
+            /** @description error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "oauth_grant.revoke": {
+        parameters: {
+            query?: never;
+            header?: {
+                "Brr-Client"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OauthGrantRevokeOutput"];
+                };
+            };
+            /** @description error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "oneshot.content": {
         parameters: {
             query?: never;
@@ -7704,6 +8352,7 @@ export interface operations {
                     /** @default null */
                     headers?: components["schemas"]["JsonText_Map_of_string"] | null;
                     hide?: string | null;
+                    html?: string | null;
                     js?: string | null;
                     landscape?: boolean | null;
                     locale?: string | null;
@@ -7732,7 +8381,7 @@ export interface operations {
                     transparent?: boolean | null;
                     tz?: string | null;
                     ua?: string | null;
-                    url: string;
+                    url?: string | null;
                     wait_for?: string | null;
                     wait_until?: components["schemas"]["WaitUntil"] | null;
                 };
@@ -7788,6 +8437,7 @@ export interface operations {
                     /** @default null */
                     headers?: components["schemas"]["JsonText_Map_of_string"] | null;
                     hide?: string | null;
+                    html?: string | null;
                     js?: string | null;
                     landscape?: boolean | null;
                     locale?: string | null;
@@ -7816,7 +8466,7 @@ export interface operations {
                     transparent?: boolean | null;
                     tz?: string | null;
                     ua?: string | null;
-                    url: string;
+                    url?: string | null;
                     wait_for?: string | null;
                     wait_until?: components["schemas"]["WaitUntil"] | null;
                 };
@@ -7872,6 +8522,7 @@ export interface operations {
                     /** @default null */
                     headers?: components["schemas"]["JsonText_Map_of_string"] | null;
                     hide?: string | null;
+                    html?: string | null;
                     js?: string | null;
                     landscape?: boolean | null;
                     locale?: string | null;
@@ -7900,7 +8551,7 @@ export interface operations {
                     transparent?: boolean | null;
                     tz?: string | null;
                     ua?: string | null;
-                    url: string;
+                    url?: string | null;
                     wait_for?: string | null;
                     wait_until?: components["schemas"]["WaitUntil"] | null;
                 };
@@ -7956,6 +8607,7 @@ export interface operations {
                     /** @default null */
                     headers?: components["schemas"]["JsonText_Map_of_string"] | null;
                     hide?: string | null;
+                    html?: string | null;
                     js?: string | null;
                     landscape?: boolean | null;
                     locale?: string | null;
@@ -7984,7 +8636,7 @@ export interface operations {
                     transparent?: boolean | null;
                     tz?: string | null;
                     ua?: string | null;
-                    url: string;
+                    url?: string | null;
                     wait_for?: string | null;
                     wait_until?: components["schemas"]["WaitUntil"] | null;
                 };
@@ -8040,6 +8692,7 @@ export interface operations {
                     /** @default null */
                     headers?: components["schemas"]["JsonText_Map_of_string"] | null;
                     hide?: string | null;
+                    html?: string | null;
                     js?: string | null;
                     landscape?: boolean | null;
                     locale?: string | null;
@@ -8068,7 +8721,7 @@ export interface operations {
                     transparent?: boolean | null;
                     tz?: string | null;
                     ua?: string | null;
-                    url: string;
+                    url?: string | null;
                     wait_for?: string | null;
                     wait_until?: components["schemas"]["WaitUntil"] | null;
                 };
@@ -8124,6 +8777,7 @@ export interface operations {
                     /** @default null */
                     headers?: components["schemas"]["JsonText_Map_of_string"] | null;
                     hide?: string | null;
+                    html?: string | null;
                     js?: string | null;
                     landscape?: boolean | null;
                     locale?: string | null;
@@ -8152,7 +8806,7 @@ export interface operations {
                     transparent?: boolean | null;
                     tz?: string | null;
                     ua?: string | null;
-                    url: string;
+                    url?: string | null;
                     wait_for?: string | null;
                     wait_until?: components["schemas"]["WaitUntil"] | null;
                 };
@@ -10792,6 +11446,7 @@ export interface operations {
             content: {
                 "application/json": {
                     credential_id: components["schemas"]["CredentialId"];
+                    submit?: boolean | null;
                     /** Format: uint64 */
                     timeout?: number | null;
                 };
@@ -11942,6 +12597,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageTrafficOutput"];
+                };
+            };
+            /** @description error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "web.fetch": {
+        parameters: {
+            query?: never;
+            header?: {
+                "Brr-Client"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cursor?: string | null;
+                    engines?: components["schemas"]["BuildSource"][] | null;
+                    keep?: boolean | null;
+                    locale?: string | null;
+                    mode?: components["schemas"]["ContentMode"] | null;
+                    proxy?: string | null;
+                    /** Format: uint64 */
+                    timeout?: number | null;
+                    url: string;
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FetchResult"];
+                };
+            };
+            /** @description error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "web.fetch_many": {
+        parameters: {
+            query?: never;
+            header?: {
+                "Brr-Client"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uint8 */
+                    concurrency?: number | null;
+                    engines?: components["schemas"]["BuildSource"][] | null;
+                    locale?: string | null;
+                    mode?: components["schemas"]["ContentMode"] | null;
+                    proxy?: string | null;
+                    /** Format: uint64 */
+                    timeout?: number | null;
+                    urls: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FetchManyResult"];
+                };
+            };
+            /** @description error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "web.search": {
+        parameters: {
+            query?: never;
+            header?: {
+                "Brr-Client"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    engine?: components["schemas"]["SearchEngine"] | null;
+                    engines?: components["schemas"]["BuildSource"][] | null;
+                    /** Format: uint32 */
+                    limit?: number | null;
+                    locale?: string | null;
+                    proxy?: string | null;
+                    query: string;
+                    recency?: components["schemas"]["Recency"] | null;
+                    region?: string | null;
+                    /** Format: uint64 */
+                    timeout?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResult"];
                 };
             };
             /** @description error */

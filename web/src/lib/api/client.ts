@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import type { paths } from './schema';
 import { humanize } from './errors';
+import { redirectIfUnauthorized } from '../login';
 import { session } from './session';
 
 export type ErrorBody = { code: string; message: string; details: Record<string, unknown> };
@@ -40,6 +41,14 @@ const clientHeader: Middleware = {
   },
 };
 
+// A lost session ends every call the same way: back to the sign-in page.
+const signedOut: Middleware = {
+  async onResponse({ response }) {
+    await redirectIfUnauthorized(response);
+    return response;
+  },
+};
+
 const unreachable = () => new ApiError(0, 'Unreachable', "Can't reach the brr daemon.", {});
 
 // For responses that bypass openapi-fetch (the raw archive routes): the same ErrorBody, or the status text for a non-JSON body.
@@ -50,6 +59,7 @@ export async function readError(response: Response): Promise<ApiError> {
 
 export const api = createClient<paths>({ baseUrl: '' });
 api.use(clientHeader);
+api.use(signedOut);
 
 export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
   let result;

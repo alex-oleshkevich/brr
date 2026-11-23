@@ -33,7 +33,7 @@ fn download() -> Download {
 #[test_case(EventData::TabCrashed { tab_id: TabId::new(), instance_id: InstanceId::new() }, "tab.crashed", false)]
 #[test_case(EventData::TabReapingWarning { tab_id: TabId::new(), instance_id: InstanceId::new(), grace_ends_at: 1 }, "tab.reaping_warning", false)]
 #[test_case(EventData::TabAwaitingHuman { tab_id: TabId::new(), instance_id: InstanceId::new(), reason: HumanReason::Captcha, deadline: 1 }, "tab.awaiting_human", false)]
-#[test_case(EventData::TabNavigated { tab_id: TabId::new(), instance_id: InstanceId::new(), url: URL.into(), title: "t".into() }, "tab.navigated", true)]
+#[test_case(EventData::TabNavigated { tab_id: TabId::new(), instance_id: InstanceId::new(), url: URL.into(), title: "t".into() }, "tab.navigated", false)]
 #[test_case(EventData::ClientCreated { client_id: ClientId::new(), kind: ClientKind::Cli, label: "l".into() }, "client.created", false)]
 #[test_case(EventData::ClientEnded { client_id: ClientId::new(), reason: ClientEndReason::Ended }, "client.ended", false)]
 #[test_case(EventData::LeaseAcquired { lease_id: LeaseId::new(), client_id: ClientId::new(), instance_id: InstanceId::new(), tab_id: None, exclusive: true }, "lease.acquired", false)]
@@ -55,7 +55,7 @@ fn download() -> Download {
 #[test_case(EventData::DownloadCancelled(download()), "download.cancelled", false)]
 #[test_case(EventData::ArtifactCreated { artifact_id: ArtifactId::new(), kind: ArtifactKind::Pdf, size: 1 }, "artifact.created", false)]
 #[test_case(EventData::ArtifactDeleted { artifact_id: ArtifactId::new(), kind: ArtifactKind::Pdf, size: 1, reason: None }, "artifact.deleted", false)]
-#[test_case(EventData::SweepCompleted { dry_run: false, deleted: SweepCounts { artifacts: 1, builds: 0, extensions: 0, events: 0, backups: 0 }, bytes: 1 }, "retention.sweep_completed", false)]
+#[test_case(EventData::SweepCompleted { dry_run: false, deleted: SweepCounts { artifacts: 1, builds: 0, extensions: 0, events: 0, backups: 0, mcp_calls: 0 }, bytes: 1 }, "retention.sweep_completed", false)]
 #[test_case(EventData::BackupCompleted { profile_id: ProfileId::new(), backup_id: None }, "backup.completed", false)]
 #[test_case(EventData::BackupFailed { profile_id: ProfileId::new(), error: "e".into() }, "backup.failed", false)]
 #[test_case(EventData::BackupSkipped { profile_id: ProfileId::new() }, "backup.skipped", false)]
@@ -71,6 +71,7 @@ fn download() -> Download {
 #[test_case(EventData::ProxyHealth { proxy_id: ProxyId::new(), healthy: true, exit_ip: None, country: None, latency_ms: None }, "proxy.health", false)]
 #[test_case(EventData::LimitsChanged { keys: vec![] }, "limits.changed", false)]
 #[test_case(EventData::SettingsChanged { keys: vec![] }, "settings.changed", false)]
+#[test_case(EventData::AuthKeyRotated { revoked_grants: 1 }, "auth.key_rotated", false)]
 fn kind_matches_serde_tag_and_transient_flag(data: EventData, kind: &str, transient: bool) {
     let value = serde_json::to_value(&data).unwrap();
 

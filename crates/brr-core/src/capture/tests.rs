@@ -3,10 +3,12 @@ use serde_json::{Value, json};
 use test_case::test_case;
 
 use super::{
-    CaptureParams, ColorScheme, DEFAULT_SCREEN, DEFAULT_TIMEOUT_MS, OneshotKind, ResourceType,
-    ResourceTypes, ReturnMode, css_length_in, margins_in,
+    CaptureParams, ColorScheme, DEFAULT_SCREEN, DEFAULT_TIMEOUT_MS, MAX_HTML_BYTES, OneshotKind,
+    ResourceType, ResourceTypes, ReturnMode, css_length_in, margins_in,
 };
 use crate::{Error, Size};
+
+const HTML: &str = "<h1>hi</h1>";
 
 fn params(extra: Value) -> CaptureParams {
     let mut base = json!({"url": "https://e.com"});
@@ -115,6 +117,47 @@ fn validate_rejects_malformed_input(extra: Value) {
 #[test_case(json!({"format": "png"}), OneshotKind::Pdf, "format"; "image field on pdf")]
 fn validate_rejects(extra: Value, kind: OneshotKind, field: &str) {
     assert_eq!(invalid_field(&params(extra), kind).as_deref(), Some(field));
+}
+
+#[test_case(json!({"url": null}), "url"; "neither url nor html")]
+#[test_case(json!({"html": HTML}), "html"; "both url and html")]
+#[test_case(json!({"url": null, "html": ""}), "html"; "empty html")]
+fn validate_rejects_a_bad_source(extra: Value, field: &str) {
+    assert_eq!(
+        invalid_field(&params(extra), OneshotKind::Screenshot).as_deref(),
+        Some(field)
+    );
+}
+
+#[test]
+fn validate_names_the_html_cap() {
+    let html = "x".repeat(MAX_HTML_BYTES + 1);
+    let error = params(json!({"url": null, "html": html}))
+        .validate(OneshotKind::Pdf)
+        .unwrap_err();
+
+    assert_eq!(
+        error,
+        Error::InvalidArgument {
+            field: "html".to_string(),
+            message: format!(
+                "at most {} MiB; host the page and pass url",
+                MAX_HTML_BYTES >> 20
+            ),
+        }
+    );
+    assert_eq!(
+        params(json!({"url": null, "html": "x".repeat(MAX_HTML_BYTES)})).validate(OneshotKind::Pdf),
+        Ok(())
+    );
+}
+
+#[test]
+fn validate_accepts_html_alone() {
+    assert_eq!(
+        params(json!({"url": null, "html": HTML})).validate(OneshotKind::Markdown),
+        Ok(())
+    );
 }
 
 #[test]

@@ -12,7 +12,7 @@ export const KINDS: { kind: string; label: string; transient: boolean; category:
   { kind: 'tab.crashed', label: 'Tab crashed', transient: false, category: 'tabs' },
   { kind: 'tab.reaping_warning', label: 'Tab about to close', transient: false, category: 'tabs' },
   { kind: 'tab.awaiting_human', label: 'Agent asked for help', transient: false, category: 'tabs' },
-  { kind: 'tab.navigated', label: 'Tab navigated', transient: true, category: 'tabs' },
+  { kind: 'tab.navigated', label: 'Tab navigated', transient: false, category: 'tabs' },
   { kind: 'client.created', label: 'Agent connected', transient: false, category: 'agents' },
   { kind: 'client.ended', label: 'Agent disconnected', transient: false, category: 'agents' },
   { kind: 'lease.acquired', label: 'Control taken', transient: false, category: 'agents' },
@@ -50,6 +50,7 @@ export const KINDS: { kind: string; label: string; transient: boolean; category:
   { kind: 'login.performed', label: 'Login attempted', transient: false, category: 'logins' },
   { kind: 'login.check_result', label: 'Login checked', transient: false, category: 'logins' },
   { kind: 'login.relogin_suspended', label: 'Auto re-login paused', transient: false, category: 'logins' },
+  { kind: 'auth.key_rotated', label: 'Operator key changed', transient: false, category: 'agents' },
 ];
 
 export const CATEGORIES: { id: Category; label: string }[] = [

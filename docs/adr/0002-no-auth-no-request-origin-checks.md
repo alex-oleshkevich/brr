@@ -1,5 +1,8 @@
 # No authentication and no request-origin checks
 
+Status: superseded by [ADR 0007](0007-operator-key.md) (2026-11-20). It still describes a daemon
+started without `operator.key`.
+
 The daemon binds 127.0.0.1:9898 by default; the bind address and port are configurable. No surface (web UI, REST, MCP, Instance endpoints) requires authentication, and the daemon does not check Host or Origin headers. This was chosen deliberately, despite a known risk: any web page open on the machine can send requests to the daemon, and so can anything on the network when it binds a non-loopback address. Such requests can launch Instances, run JavaScript in logged-in Profiles and trigger logins from the Credential vault. Do not add these checks without revisiting this decision.
 
 ## Exception: the companion relay checks Origin

@@ -169,6 +169,29 @@ pub fn list(
     Ok((rows, next))
 }
 
+pub fn last_tabs(c: &Connection, profile_id: &ProfileId) -> Result<Vec<String>, Error> {
+    let rows = query(
+        c,
+        TABLE,
+        "SELECT last_tabs FROM profile WHERE id = ?1",
+        params![Text(profile_id)],
+        |row| json_col(row, "last_tabs"),
+    )?;
+
+    first_or_not_found(rows, format!("profile {profile_id}"))
+}
+
+pub fn set_last_tabs(c: &Connection, profile_id: &ProfileId, urls: &[String]) -> Result<(), Error> {
+    let changed = c
+        .execute(
+            "UPDATE profile SET last_tabs = ?2 WHERE id = ?1",
+            params![Text(profile_id), Json(&urls)],
+        )
+        .map_err(internal)?;
+
+    expect_changed(changed, format!("profile {profile_id}"))
+}
+
 pub fn delete(c: &Connection, profile_id: &ProfileId) -> Result<(), Error> {
     let changed = c
         .execute(

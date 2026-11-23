@@ -65,7 +65,7 @@ Every command except `brr daemon ...` starts the daemon if it is not running, th
 
 ## The CLI, MCP and REST are the same operations
 
-Each CLI command is one operation of the daemon. The same operation is an MCP tool and a REST route, with the same inputs and outputs:
+Each CLI command is one operation of the daemon. The same operation is a REST route, and most browsing operations are also MCP tools; admin operations such as `settings`, `build` and `proxy` have no MCP tool. Inputs and outputs are the same:
 
 | CLI | MCP tool | REST |
 |---|---|---|
@@ -75,7 +75,7 @@ Each CLI command is one operation of the daemon. The same operation is an MCP to
 | `brr tab get-markdown` | `get_markdown` | `POST /v1/tabs/{tab_id}/get_markdown` |
 | `brr instance stop <id>` | `instance_stop` | `POST /v1/instances/{instance_id}/stop` |
 | `brr shot markdown <url>` | `oneshot_markdown` | `POST /v1/oneshot/markdown` |
-| `brr settings set` | `settings_set` | `PATCH /v1/settings` |
+| `brr settings set` | none | `PATCH /v1/settings` |
 
 Tab tools drop the `tab` prefix in MCP. `/openapi.json` on the daemon lists every route. See [HTTP API](http-api.md).
 

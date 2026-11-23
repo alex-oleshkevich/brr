@@ -13,7 +13,7 @@ use brr_core::{
 use brr_engine::{
     ContextId, Driver, DriverEvent, LaunchSpec, Launched, Navigated, sandbox::remove_container,
 };
-use brr_store::{instance, tab};
+use brr_store::{instance, profile, tab};
 use tokio::{
     sync::{mpsc, oneshot, watch},
     time::{self, Instant},
@@ -24,6 +24,7 @@ use super::{
     BLANK_PAGE, InstanceView, exited_while_starting,
     idle::{self, Due, Grace, TabReap, Timeouts},
     promote,
+    restore::restorable_urls,
 };
 use crate::{
     app::App,
@@ -40,6 +41,9 @@ use crate::{
 const MAX_RESTARTS: usize = 3;
 const RESTART_WINDOW: Duration = Duration::from_secs(10 * 60);
 const RESTART_BACKOFF_BASE_S: u64 = 2;
+// Closing a browser window destroys its Tabs one after another; Tab closes this close together
+// are one user action and do not shrink the list a restart reopens.
+const CLOSE_BURST: Duration = Duration::from_secs(2);
 const BLANK_TIMEOUT: Duration = Duration::from_secs(10);
 // A new Tab must be announced by the browser within this time.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -240,6 +244,9 @@ pub(super) struct Owner {
     opening: usize,
     grace: Grace,
     blanked: BTreeSet<TabId>,
+    // The page URLs a restart reopens: the Tabs as they were before the browser went away.
+    restore_urls: Vec<String>,
+    page_closed_at: Option<Instant>,
     due_at: Option<Instant>,
     view: watch::Sender<InstanceView>,
     inbox: mpsc::UnboundedSender<Internal>,
@@ -516,6 +523,8 @@ pub(super) fn spawn(
         opening: 0,
         grace: Grace::default(),
         blanked: BTreeSet::new(),
+        restore_urls: Vec::new(),
+        page_closed_at: None,
         due_at: None,
         view,
         inbox,
@@ -643,6 +652,7 @@ impl Owner {
     // After every message: the one timer is re-aimed at the earliest deadline (a Tab closing
     // changes which Tab is the last one, so no command can skip this).
     fn publish_view(&mut self) {
+        self.remember_tabs();
         let view = self.snapshot();
         self.due_at = idle::next_due(&view, &self.grace, &self.timeouts()).map(|(at, _)| {
             let wait = u64::try_from(at - now_ms()).unwrap_or(0);
@@ -650,6 +660,46 @@ impl Owner {
             Instant::now() + Duration::from_millis(wait)
         });
         self.view.send_replace(view);
+    }
+
+    fn remember_tabs(&mut self) {
+        let live = matches!(
+            self.instance.state,
+            InstanceState::Running | InstanceState::Idle | InstanceState::Reaping
+        );
+        let closing = self
+            .page_closed_at
+            .is_some_and(|at| at.elapsed() < CLOSE_BURST);
+        if !live || closing {
+            return;
+        }
+
+        self.restore_urls = restorable_urls(
+            self.tabs
+                .iter()
+                .filter(|owned| owned.tab.state != TabState::Closing)
+                .map(|owned| owned.tab.url.as_str()),
+        );
+    }
+
+    async fn save_tabs(&self) {
+        let Some(profile_id) = self
+            .instance
+            .profile_id
+            .filter(|_| !self.instance.ephemeral)
+        else {
+            return;
+        };
+
+        let urls = self.restore_urls.clone();
+        let saved = self
+            .app
+            .store
+            .run(move |c| profile::set_last_tabs(c, &profile_id, &urls))
+            .await;
+        if let Err(error) = saved {
+            warn!(instance_id = %self.instance.id, %profile_id, %error, "last tabs not saved");
+        }
     }
 
     fn timeouts(&self) -> Timeouts {
@@ -751,6 +801,9 @@ impl Owner {
     }
 
     async fn on_command(&mut self, command: Command) {
+        // A stop changes the state before the view is published again.
+        self.remember_tabs();
+
         match command {
             Command::OpenTab { url, reply } => self.open_tab(None, url, reply),
             Command::OpenTabIn {
@@ -1525,6 +1578,13 @@ impl Owner {
     }
 
     async fn destroyed(&mut self, target_id: &TargetId) {
+        if self
+            .tab_pos(target_id)
+            .is_some_and(|pos| self.tabs[pos].tab.state != TabState::Closing)
+        {
+            self.remember_tabs();
+            self.page_closed_at = Some(Instant::now());
+        }
         self.begin_close(target_id, TabTrigger::Close, TabCloseReason::Page)
             .await;
         self.step(target_id, TabTrigger::TargetDestroyed).await;
@@ -1619,6 +1679,7 @@ impl Owner {
     }
 
     async fn exited(&mut self, code: Option<i32>, signal: Option<i32>) {
+        self.remember_tabs();
         let error = exit_error(code, signal);
         self.set_driver(None);
 
@@ -1678,6 +1739,7 @@ impl Owner {
             warn!(instance_id = %self.instance.id, %error, "stop not recorded");
         }
 
+        self.save_tabs().await;
         sweep_ended(&self.app, &self.instance).await;
     }
 
@@ -1717,6 +1779,8 @@ impl Owner {
         if let Err(error) = self.apply(InstanceTrigger::NoRestart).await {
             warn!(instance_id = %self.instance.id, %error, "crash end not recorded");
         }
+
+        self.save_tabs().await;
         sweep_ended(&self.app, &self.instance).await;
     }
 

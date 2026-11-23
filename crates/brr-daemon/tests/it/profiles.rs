@@ -95,7 +95,8 @@ async fn builtins_seeded() {
             "camoufox-headless",
             "camoufox-stealth",
             "chromium-headless",
-            "chromium-visible"
+            "chromium-visible",
+            "fingerprint-chromium-headless",
         ]
     );
     assert!(templates.iter().all(|t| t.builtin));

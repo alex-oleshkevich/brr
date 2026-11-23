@@ -90,6 +90,7 @@ ulid_ids!(
     AssetId,
     CaptchaSolveId,
     HostId,
+    McpCallId,
 );
 
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]

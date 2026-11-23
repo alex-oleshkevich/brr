@@ -1,4 +1,5 @@
 import { SvelteSet } from 'svelte/reactivity';
+import { redirectIfUnauthorized } from '../login';
 import { api, unwrap } from './client';
 import type { components } from './schema';
 
@@ -18,6 +19,8 @@ export function noteUiClient(e: Event): void {
 // Any call with the header tells whether the daemon still knows the client.
 async function stillKnown(clientId: string): Promise<boolean> {
   const response = await fetch('/v1/system/info', { headers: { 'Brr-Client': clientId } }).catch(() => null);
+
+  if (response) await redirectIfUnauthorized(response);
 
   return response?.ok === true;
 }

@@ -71,9 +71,8 @@ pub async fn serve(
     })?;
     fs::set_permissions(&socket, fs::Permissions::from_mode(SOCKET_MODE)).map_err(internal)?;
 
-    tracing::info!(tcp = %tcp.local_addr().map_err(internal)?, socket = %socket.display(), "listening");
+    tracing::info!(tcp = %tcp.local_addr().map_err(internal)?, socket = %socket.display(), auth = app.auth.is_some(), "listening");
 
-    let router = http::router(Arc::clone(&app));
     let (stop_tx, stop_rx) = watch::channel(false);
     let stopped = |mut stop: watch::Receiver<bool>| async move {
         let _ = stop.wait_for(|stop| *stop).await;
@@ -81,12 +80,12 @@ pub async fn serve(
 
     let tcp_server = axum::serve(
         tcp,
-        router
-            .clone()
+        http::tcp_router(Arc::clone(&app))
             .into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
     .with_graceful_shutdown(stopped(stop_rx.clone()));
-    let unix_server = axum::serve(unix, router).with_graceful_shutdown(stopped(stop_rx));
+    let unix_server =
+        axum::serve(unix, http::router(Arc::clone(&app))).with_graceful_shutdown(stopped(stop_rx));
     let servers = join(tcp_server.into_future(), unix_server.into_future());
     tokio::pin!(servers);
 

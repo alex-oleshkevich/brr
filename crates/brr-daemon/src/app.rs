@@ -9,7 +9,8 @@ use std::{
 };
 
 use brr_core::{
-    ClientId, ClientKind, DisplayEnv, Error, EventData, Paths, Settings, Source, Sources, settings,
+    ClientId, ClientKind, DisplayEnv, Error, EventData, Paths, Settings, Source, Sources, Via,
+    settings,
 };
 use brr_store::{Store, build};
 use brr_vault::KeyLocation;
@@ -17,6 +18,7 @@ use serde_json::Value;
 use tokio::sync::Mutex;
 
 use crate::{
+    http::auth::Auth,
     internal,
     lock::DaemonLock,
     services::{
@@ -33,6 +35,7 @@ use crate::{
         instances::Instances,
         leases::Leases,
         login_checks::LoginChecks,
+        mcp_log::{self, McpLog},
         oneshot::{self, Oneshot},
         profiles,
         proxies::{self, ProxyTable},
@@ -44,6 +47,7 @@ use crate::{
         secrets::{DEFAULT_KEY_SOURCE, KEY_SOURCE_SETTING, Secrets},
         storage::Storage,
         supervisor::Supervisor,
+        web::Web,
     },
 };
 
@@ -95,7 +99,10 @@ pub struct App {
     pub camoufox: CamoufoxAssets,
     pub sandbox: Sandbox,
     pub hosts: Hosts,
+    pub web: Web,
+    pub mcp_log: McpLog,
     pub http: reqwest::Client,
+    pub(crate) auth: Option<Auth>,
     settings: RwLock<(Arc<Settings>, Sources)>,
     env: Vec<(String, String)>,
     settings_write: Mutex<()>,
@@ -106,6 +113,7 @@ pub struct App {
 pub struct Ctx {
     pub app: Arc<App>,
     pub client: CallClient,
+    pub via: Via,
 }
 
 #[derive(Clone, Debug)]
@@ -127,6 +135,8 @@ impl App {
         create_private_dir(&paths.runtime_dir)?;
 
         let lock = DaemonLock::acquire(&paths.lock_file())?;
+        // Refuse to start on a bad key or public URL before anything else runs.
+        let auth = Auth::load(&paths, &boot.settings)?;
         // Under the lock no other daemon is using the scratch files an earlier run left.
         retention::clear_stale(&paths);
         let store = Store::open(&paths.db_file())?;
@@ -153,6 +163,9 @@ impl App {
 
         let events = EventBus::new(store.clone()).await?;
         clients::reconcile(&store, &events).await?;
+        if let Some(auth) = &auth {
+            auth.check_rotation(&store, &events).await?;
+        }
         let http = reqwest::Client::builder()
             .connect_timeout(HTTP_CONNECT_TIMEOUT)
             .read_timeout(HTTP_READ_TIMEOUT)
@@ -164,6 +177,7 @@ impl App {
         let supervisor = Supervisor::new()?;
         let content = Content::new(&paths);
 
+        let (mcp_log, mcp_log_rx) = McpLog::channel();
         let app = Arc::new(App {
             paths,
             display_env: boot.display_env,
@@ -191,7 +205,10 @@ impl App {
             camoufox: CamoufoxAssets::default(),
             sandbox: Sandbox::default(),
             hosts: Hosts::default(),
+            web: Web::new()?,
+            mcp_log,
             http,
+            auth,
             settings: RwLock::new(loaded),
             env: boot.env,
             settings_write: Mutex::new(()),
@@ -206,6 +223,7 @@ impl App {
         reaper::spawn(Arc::clone(&app));
         oneshot::spawn_pool(&app);
         retention::spawn(&app);
+        mcp_log::spawn(&app, mcp_log_rx);
         LoginChecks::spawn(&app);
         backups::start_scheduler(&app);
         Captcha::start(&app);

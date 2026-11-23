@@ -41,7 +41,7 @@
 
   .row {
     display: grid;
-    grid-template-columns: 140px minmax(0, 1fr);
+    grid-template-columns: var(--kv-label, 140px) minmax(0, 1fr);
     gap: var(--space-4);
     align-items: center;
     min-height: var(--space-12);

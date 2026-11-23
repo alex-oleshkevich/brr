@@ -4,10 +4,11 @@ import { ACTIVE_STATES } from '$lib/state';
 import { toast } from '$lib/ui/toast.svelte';
 import { settingsHref } from '$lib/settings/sections';
 
+// Everything left out comes from the profile's Startup settings.
 export type LaunchBody = {
-  priority: number;
-  admission: 'queue' | 'reject' | 'evict';
-  exclusive: boolean;
+  priority?: number;
+  admission?: 'queue' | 'reject' | 'evict';
+  exclusive?: boolean;
   display?: 'headless' | 'visible' | 'virtual';
   url?: string;
 };

@@ -17,7 +17,7 @@ brr settings set sandbox.memory_mb 4096 sandbox.cpus 4
 brr settings set idle.tab_min null      # back to the default
 ```
 
-`settings set` takes key and value pairs. A value is read as JSON, or as a string if it is not JSON. A comma-separated value sets a list: `brr settings set mcp.default_toolsets browser,profiles`. Changes apply at once, except `server.bind` and `server.socket`, which need a daemon restart. The same operations are `GET` and `PATCH /v1/settings`, and the MCP tools `settings_get` and `settings_set`.
+`settings set` takes key and value pairs. A value is read as JSON, or as a string if it is not JSON. A comma-separated value sets a list: `brr settings set mcp.default_toolsets browser,profiles`. Changes apply at once, except `server.bind` and `server.socket`, which need a daemon restart. The same operations are `GET` and `PATCH /v1/settings`. Settings are not an MCP tool.
 
 The config file is TOML with one table per section:
 

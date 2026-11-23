@@ -5,10 +5,11 @@ use std::{
     time::Duration,
 };
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use brr_core::{
     ArtifactKind, Capability, Display, EndReason, Error, Event, InstanceId, InstanceState, Profile,
-    ProfileId, ProfileKind, ProxyChoice, ProxyId, Settings, Tab, TabCloseReason, TabId, TabState,
-    WaitUntil,
+    ProfileId, ProfileKind, ProfileSettings, ProxyChoice, ProxyId, Settings, Tab, TabCloseReason,
+    TabId, TabState, WaitUntil,
     capture::{CaptureParams, ImageFormat, OneshotKind},
     now_ms,
 };
@@ -50,6 +51,7 @@ const POOL_BACKOFF_MAX: Duration = Duration::from_secs(10 * 60);
 const POOL_STABLE: Duration = Duration::from_secs(5 * 60);
 const MAX_BACKOFF_DOUBLINGS: u32 = 6;
 const URL_FIELD: &str = "url";
+const HTML_DATA_PREFIX: &str = "data:text/html;charset=utf-8;base64,";
 const DOWNLOAD_HELP: &str = "this URL downloads a file instead of showing a page; open it in a Tab with navigate to save the download";
 
 #[derive(Default)]
@@ -143,9 +145,12 @@ where
     answer.await.map_err(internal)?
 }
 
-pub async fn ensure_profile(store: &Store, settings: &Settings) -> Result<(), Error> {
-    let name = settings.oneshot.profile.clone();
-
+pub async fn ensure_builtin_profile(
+    store: &Store,
+    name: String,
+    template: &'static str,
+    adjust: fn(&mut ProfileSettings),
+) -> Result<(), Error> {
     store
         .run(move |c| {
             match profile::find(c, &name) {
@@ -154,8 +159,10 @@ pub async fn ensure_profile(store: &Store, settings: &Settings) -> Result<(), Er
                 Err(error) => return Err(error),
             }
 
-            let template = template::find(c, TEMPLATE)?;
+            let found = template::find(c, template)?;
             let now = now_ms();
+            let mut settings = found.settings;
+            adjust(&mut settings);
 
             profile::insert(
                 c,
@@ -163,9 +170,9 @@ pub async fn ensure_profile(store: &Store, settings: &Settings) -> Result<(), Er
                     id: ProfileId::new(),
                     name,
                     kind: ProfileKind::Ephemeral,
-                    template_id: Some(template.id),
-                    template_name: Some(template.name),
-                    settings: template.settings,
+                    template_id: Some(found.id),
+                    template_name: Some(found.name),
+                    settings,
                     pinned: false,
                     notes: String::new(),
                     tags: Vec::new(),
@@ -182,6 +189,10 @@ pub async fn ensure_profile(store: &Store, settings: &Settings) -> Result<(), Er
             )
         })
         .await
+}
+
+pub async fn ensure_profile(store: &Store, settings: &Settings) -> Result<(), Error> {
+    ensure_builtin_profile(store, settings.oneshot.profile.clone(), TEMPLATE, |_| {}).await
 }
 
 // Keeps `pool_size` Instances running; a tracked Instance that ends is replaced. Held weakly: a
@@ -421,7 +432,7 @@ async fn execute(
         .navigate(
             &instance_id,
             &tab.id,
-            params.url.clone(),
+            source_url(params),
             params.wait_until.unwrap_or(WaitUntil::Load),
             limit,
         )
@@ -462,6 +473,14 @@ async fn execute(
         params.return_mode.unwrap_or_default(),
     )
     .await
+}
+
+fn source_url(params: &CaptureParams) -> String {
+    match (&params.url, &params.html) {
+        (_, Some(html)) => format!("{HTML_DATA_PREFIX}{}", STANDARD.encode(html)),
+        (Some(url), None) => url.clone(),
+        (None, None) => String::new(),
+    }
 }
 
 // Emulation comes before the navigation: timezone, user agent and theme shape the first paint
@@ -776,6 +795,7 @@ pub(crate) async fn launch_instance(
                 priority: defaults.priority,
                 admission: defaults.default,
                 force: false,
+                on_created: None,
             },
         )
         .await?;

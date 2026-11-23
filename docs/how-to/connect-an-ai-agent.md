@@ -54,6 +54,8 @@ By default the agent sees the toolsets in the `mcp.default_toolsets` setting: `b
 brr mcp --toolsets browser,profiles
 ```
 
+Admin operations (builds, proxies, templates, settings, credentials, backups, hosts and the like) are REST and CLI only. Agents get browsing, profiles, instances, leases and web tools.
+
 Over HTTP, add the same list as a query: `http://127.0.0.1:9898/mcp?toolsets=browser,profiles`.
 
 To change the default for every client:

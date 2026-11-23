@@ -529,7 +529,6 @@ rx PATCH /v1/settings '{"idle.grace_s": -1}'; err InvalidArgument idle.grace_s
 rx PATCH /v1/settings '[1]'; err InvalidArgument body
 rx GET /v1/settings; okr
 check "ui.theme is untouched" system "$(jq -r '.settings.ui.theme // "none"' <<<"$BODY")"
-mx InvalidArgument settings_set '{"no.such.key": 1}' no.such.key
 cx InvalidArgument settings set ui.theme plaid
 
 # --- profiles and templates
@@ -575,7 +574,6 @@ rx POST /v1/builds/detect '{}'; okr
 system_build=$(jq -r '[.builds[] | select(.source == "system")][0].id // empty' <<<"$BODY")
 if [[ -n $system_build ]]; then
     rx DELETE "/v1/builds/$system_build"; err InvalidArgument build_id
-    mx InvalidArgument build_remove "{\"build_id\": \"$system_build\"}" build_id
     cx InvalidArgument build remove "$system_build"
 fi
 rx POST /v1/builds/detect '{"zz": 1}'; err InvalidArgument
@@ -605,7 +603,6 @@ if [[ -n $dead_proxy ]]; then
     rx POST "/v1/proxies/$dead_proxy/check" '{}'; okr
     check_json "a dead proxy is unhealthy, not an error" '.healthy == false'
     check "no password in the proxy record" yes "$([[ $BODY != *"$PROXY_PW"* ]] && echo yes || echo no)"
-    mx NotFound proxy_check "{\"proxy_id\": \"$ULID_UNKNOWN\"}"
     cx NotFound proxy check "$ULID_UNKNOWN"
     cx InvalidArgument proxy create --scheme gopher --host 127.0.0.1 --port 9
 fi
@@ -645,7 +642,6 @@ SECRETS+=("$S3_SECRET")
 dead_s3=$(free_port)
 rx POST /v1/storage/backend/test "{\"backend\": \"s3\", \"endpoint\": \"http://127.0.0.1:$dead_s3\", \"bucket\": \"b\", \"access_key_id\": \"a\", \"secret_access_key\": \"$S3_SECRET\", \"region\": \"us-east-1\", \"path_style\": true}"
 err StorageUnavailable
-mx StorageUnavailable storage_backend_test "{\"backend\": \"s3\", \"endpoint\": \"http://127.0.0.1:$dead_s3\", \"bucket\": \"b\", \"access_key_id\": \"a\", \"secret_access_key\": \"$S3_SECRET\", \"region\": \"us-east-1\", \"path_style\": true}"
 cx InvalidArgument storage backend set --backend s3
 rx GET /v1/storage/backend; okr
 check "the backend setting is unchanged by the failed test" local "$(jq -r '.backend // "none"' <<<"$BODY")"
@@ -674,7 +670,6 @@ fi
 rx POST /v1/credentials/import '{"format": "no-such", "file": "x"}'; err InvalidArgument
 rx POST /v1/credentials/import '{"format": "chrome", "file": "not,the,right\nheader"}'; err InvalidArgument file
 rx POST /v1/credentials/import '{"format": "chrome", "file": "name,url,username,password\nx,not-a-url,u,p", "profile_ids": ["no-such-profile"]}'; err NotFound
-mx InvalidArgument credential_create '{"site": "ftp://site.test", "username": "u", "password": "x"}' site
 cx InvalidArgument credential import --format no-such "$SCRATCH/import.csv"
 
 # --- login checks
@@ -691,7 +686,6 @@ if [[ -n $lc ]]; then
     rx PATCH "/v1/login-checks/$lc" "{\"credential_id\": \"$ULID_UNKNOWN\"}"; err NotFound
     rx POST "/v1/login-checks/$lc/run" '{}'; err Conflict
     check_json "not running is the reason" '.details.reason == "profile_not_running"'
-    mx Conflict login_check_run "{\"login_check_id\": \"$lc\"}"
     cx Conflict login-check run "$lc"
 fi
 
@@ -699,7 +693,6 @@ fi
 CAPTCHA_KEY=2cap-90-KEY-4471
 SECRETS+=("$CAPTCHA_KEY")
 rx GET /v1/captcha/balance; err InvalidArgument api_key
-mx InvalidArgument captcha_balance '{}' api_key
 cx InvalidArgument captcha balance
 rx PUT /v1/captcha/settings '{"default_policy": "sometimes"}'; err InvalidArgument
 rx PUT /v1/captcha/settings "{\"api_key\": \"$CAPTCHA_KEY\", \"daily_solves\": -1}"; err InvalidArgument
@@ -725,7 +718,6 @@ rx POST "/v1/backups/$ULID_UNKNOWN/restore" "{\"passphrase\": \"$BACKUP_PW\"}"; 
 rx PATCH /v1/profiles/pe '{"backup_schedule": "not a cron"}'; err InvalidArgument backup_schedule
 rx PATCH /v1/profiles/pe '{"backup_keep": 0}'; err InvalidArgument
 rx PATCH /v1/profiles/pe '{"backup_schedule": "0 3 * * *"}'; err InvalidArgument backup_schedule
-mx NotFound backup_delete "{\"backup_id\": \"$ULID_UNKNOWN\"}"
 cx NotFound backup delete "$ULID_UNKNOWN"
 cx InvalidArgument backup create pe
 
@@ -745,7 +737,6 @@ rx GET '/v1/events/watch?timeout_ms=abc'; err InvalidArgument
 rx GET '/v1/events/watch?kinds=1&zz=1'; err InvalidArgument
 rx GET /v1/admission/queue?x=1; err InvalidArgument
 cx InvalidArgument limits set --max-instances 0
-mx InvalidArgument limits_set '{"max_instances": 0}' max_instances
 
 # --- oneshot parameters that need no browser
 rx POST /v1/oneshot/screenshot '{}'; err InvalidArgument
@@ -1086,7 +1077,6 @@ import_body "$(printf 'A%.0s' {1..4096})" "$BACKUP_PW"
 rx_file POST /v1/profiles/import "$SCRATCH/import.body"; err InvalidArgument passphrase
 if [[ -n $BACKUP_ID ]]; then
     rx POST "/v1/backups/$BACKUP_ID/restore" "{\"passphrase\": \"wrong-$BACKUP_PW\"}"; err InvalidArgument passphrase
-    mx InvalidArgument backup_restore "{\"backup_id\": \"$BACKUP_ID\", \"passphrase\": \"wrong-$BACKUP_PW\"}" passphrase
     rx DELETE "/v1/backups/$BACKUP_ID"; okr
     rx DELETE "/v1/backups/$BACKUP_ID"; err NotFound
 fi
@@ -1121,7 +1111,6 @@ new_profile viaproxy ephemeral
 profile_set viaproxy '.proxy = {proxy_id: $id}' --arg id "$PX"
 rx DELETE "/v1/proxies/$PX"; err Conflict
 check_json "referenced" '.details.reason == "referenced"'
-mx Conflict proxy_delete "{\"proxy_id\": \"$PX\"}"
 cx Conflict proxy delete "$PX"
 rx POST /v1/profiles/viaproxy/launch '{}'; err ProxyUnhealthy
 mx ProxyUnhealthy profile_launch '{"profile": "viaproxy"}'

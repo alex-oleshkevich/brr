@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use brr_cdp::{Cdp, SessionId, TargetInfo};
-use brr_core::{Error, TargetId};
+use brr_core::{Error, Passkey, TargetId};
 use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
@@ -18,6 +19,8 @@ const WORKER: &str = "worker";
 // A /cdp client's own attachToBrowserTarget session; it is never a page.
 const BROWSER: &str = "browser";
 const READY_STATE_COMPLETE: &str = "complete";
+const AUTHENTICATOR_PROTOCOL: &str = "ctap2";
+const AUTHENTICATOR_TRANSPORT: &str = "internal";
 
 pub(super) type Ready = Arc<Mutex<Option<oneshot::Sender<TargetId>>>>;
 
@@ -28,6 +31,7 @@ pub(super) async fn init_session(
     cdp: &Cdp,
     session_id: &SessionId,
     state: &PageState,
+    passkeys: &[Passkey],
 ) -> Result<Vec<String>, Error> {
     cdp.enable_page(session_id).await?;
     cdp.call(Some(session_id), "Runtime.enable", json!({}))
@@ -39,6 +43,12 @@ pub(super) async fn init_session(
     if state.dismiss_cookies() {
         register_consent(cdp, session_id, state).await?;
     }
+    // A virtual authenticator hides the user's real security keys, so it comes only with passkeys.
+    if !passkeys.is_empty()
+        && let Err(error) = add_passkeys(cdp, session_id, passkeys).await
+    {
+        warn!(%error, "passkeys not added");
+    }
 
     let mut tree = cdp
         .call(Some(session_id), "Page.getFrameTree", json!({}))
@@ -48,6 +58,58 @@ pub(super) async fn init_session(
     cdp.set_auto_attach(Some(session_id)).await?;
 
     Ok(frame_ids)
+}
+
+// The params carry private keys: they must never reach a log line.
+pub(super) async fn add_passkeys(
+    cdp: &Cdp,
+    session_id: &SessionId,
+    passkeys: &[Passkey],
+) -> Result<(), Error> {
+    cdp.call(
+        Some(session_id),
+        "WebAuthn.enable",
+        json!({ "enableUI": false }),
+    )
+    .await?;
+    let added = cdp
+        .call(
+            Some(session_id),
+            "WebAuthn.addVirtualAuthenticator",
+            json!({
+                "options": {
+                    "protocol": AUTHENTICATOR_PROTOCOL,
+                    "transport": AUTHENTICATOR_TRANSPORT,
+                    "hasResidentKey": true,
+                    "hasUserVerification": true,
+                    "isUserVerified": true,
+                    "automaticPresenceSimulation": true,
+                }
+            }),
+        )
+        .await?;
+
+    for passkey in passkeys {
+        // Chromium refuses a resident credential without a user handle.
+        let mut credential = json!({
+            "credentialId": STANDARD.encode(&passkey.credential_id),
+            "isResidentCredential": passkey.user_handle.is_some(),
+            "rpId": passkey.rp_id,
+            "privateKey": STANDARD.encode(&*passkey.private_key),
+            "signCount": passkey.counter,
+        });
+        if let Some(user_handle) = &passkey.user_handle {
+            credential["userHandle"] = json!(STANDARD.encode(user_handle));
+        }
+        cdp.call(
+            Some(session_id),
+            "WebAuthn.addCredential",
+            json!({ "authenticatorId": added["authenticatorId"], "credential": credential }),
+        )
+        .await?;
+    }
+
+    Ok(())
 }
 
 // Chromium never answers Page.createIsolatedWorld in an out-of-process iframe that is still
@@ -127,7 +189,7 @@ pub(super) async fn attach_other(
             .insert(session_id.clone(), state.clone());
         state.add_session(&session_id);
 
-        let frame_ids = init_session(&inner.cdp, &session_id, &state)
+        let frame_ids = init_session(&inner.cdp, &session_id, &state, &inner.passkeys)
             .await
             .unwrap_or_else(|error| {
                 warn!(%error, "iframe session not initialized");
@@ -152,7 +214,7 @@ pub(super) async fn attach_page(
     target_id: TargetId,
     state: Arc<PageState>,
 ) {
-    match init_session(&inner.cdp, &session_id, &state).await {
+    match init_session(&inner.cdp, &session_id, &state, &inner.passkeys).await {
         Ok(frame_ids) => create_worlds(&inner.cdp, &session_id, frame_ids, &state).await,
         Err(error) => warn!(%error, "page session not initialized"),
     }

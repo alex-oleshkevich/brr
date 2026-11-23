@@ -12,7 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{MethodFilter, on, post},
 };
-use brr_core::{ClientKind, Error, Method};
+use brr_core::{ClientKind, Error, Method, Via};
 use serde_json::{Map, Value};
 
 use super::MAX_REQUEST_BYTES;
@@ -20,7 +20,7 @@ use crate::{
     app::{App, Ctx},
     mcp::inline_schema,
     ops::{self, OpRegistration},
-    wire::{CLI_KIND, CLIENT_HEADER, CLIENT_KIND_HEADER},
+    wire::{CLI_KIND, CLIENT_HEADER, CLIENT_KIND_HEADER, VIA_HEADER, VIA_MCP},
 };
 
 pub struct ApiError(pub Error);
@@ -138,6 +138,14 @@ async fn invoke(
         .map(Json)
 }
 
+// Only the stdio forwarder sends the header; a plain REST or CLI call never carries it.
+fn via(headers: &HeaderMap) -> Via {
+    match headers.get(VIA_HEADER).map(HeaderValue::as_bytes) {
+        Some(value) if value == VIA_MCP.as_bytes() => Via::Mcp,
+        _ => Via::Rest,
+    }
+}
+
 // Runs a call as the Client the request names, or as an implicit one that lasts for the call.
 pub(super) async fn with_client<T, Fut>(
     app: Arc<App>,
@@ -150,7 +158,13 @@ where
     if let Some(header) = client_header(headers)? {
         let client = app.clients.resolve_rest(&app, header).await?;
 
-        return Ok(call(Ctx { app, client }).await?);
+        let ctx = Ctx {
+            app,
+            client,
+            via: via(headers),
+        };
+
+        return Ok(call(ctx).await?);
     }
 
     let kind = match headers.get(CLIENT_KIND_HEADER).map(HeaderValue::as_bytes) {
@@ -162,6 +176,7 @@ where
     let ctx = Ctx {
         app: Arc::clone(&app),
         client: guard.client.clone(),
+        via: via(headers),
     };
 
     let result = call(ctx).await;

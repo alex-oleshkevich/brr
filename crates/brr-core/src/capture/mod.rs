@@ -41,6 +41,8 @@ const MARGIN_FIELD: &str = "margin";
 const SCREENSHOT_ENDPOINT: &str = "/v1/screenshot";
 const PDF_ENDPOINT: &str = "/v1/pdf";
 const URL_SCHEMES: [&str; 3] = ["http", "https", "data"];
+const MIB: usize = 1 << 20;
+const MAX_HTML_BYTES: usize = MIB;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScreenSize(pub Size);
@@ -300,7 +302,8 @@ pub struct PdfOptions {
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CaptureParams {
-    pub url: String,
+    pub url: Option<String>,
+    pub html: Option<String>,
     pub screen: Option<ScreenSize>,
     pub scale: Option<f64>,
     pub device: Option<String>,
@@ -385,7 +388,7 @@ fn named_json_text<'de, D: Deserializer<'de>, T: de::DeserializeOwned>(
 
 impl CaptureParams {
     pub fn validate(&self, kind: OneshotKind) -> Result<(), Error> {
-        self.check_url()?;
+        self.check_source()?;
         self.check_kind(kind)?;
         self.check_numbers()?;
         self.check_image()?;
@@ -414,17 +417,39 @@ impl CaptureParams {
         }
     }
 
-    fn check_url(&self) -> Result<(), Error> {
-        let allowed = self
-            .url
-            .split_once(':')
-            .is_some_and(|(scheme, _)| URL_SCHEMES.iter().any(|s| scheme.eq_ignore_ascii_case(s)));
+    fn check_source(&self) -> Result<(), Error> {
+        let (url, html) = match (&self.url, &self.html) {
+            (None, None) => return invalid("url", "give url or html"),
+            (Some(_), Some(_)) => return invalid("html", "give url or html, not both"),
+            (Some(url), None) => (Some(url), None),
+            (None, Some(html)) => (None, Some(html)),
+        };
 
-        if allowed {
-            return Ok(());
+        if let Some(html) = html {
+            if html.is_empty() {
+                return invalid("html", "must not be empty");
+            }
+            if html.len() > MAX_HTML_BYTES {
+                return invalid(
+                    "html",
+                    format!(
+                        "at most {} MiB; host the page and pass url",
+                        MAX_HTML_BYTES / MIB
+                    ),
+                );
+            }
         }
 
-        invalid("url", "must start with http:, https: or data:")
+        let allowed = url.is_none_or(|url| {
+            url.split_once(':').is_some_and(|(scheme, _)| {
+                URL_SCHEMES.iter().any(|s| scheme.eq_ignore_ascii_case(s))
+            })
+        });
+        if !allowed {
+            return invalid("url", "must start with http:, https: or data:");
+        }
+
+        Ok(())
     }
 
     fn check_kind(&self, kind: OneshotKind) -> Result<(), Error> {

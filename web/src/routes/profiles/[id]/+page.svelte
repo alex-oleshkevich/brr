@@ -6,7 +6,7 @@
   import { events } from '$lib/api/events.svelte';
   import { liveQuery } from '$lib/api/live.svelte';
   import { ENDED_STATES } from '$lib/state';
-  import LaunchDialog from '$lib/instances/LaunchDialog.svelte';
+  import { launchProfile } from '$lib/instances/launch';
   import Badge from '$lib/ui/Badge.svelte';
   import Button from '$lib/ui/Button.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
@@ -70,7 +70,6 @@
   let tplOpen = $state(false);
   let reapplyOpen = $state(false);
   let deleteOpen = $state(false);
-  let launchOpen = $state(false);
   let restarting = $state(false);
   let tab = $state('overview');
   let exportOpen = $state(false);
@@ -101,11 +100,11 @@
   );
   const traffic = $derived((trafficQuery.data ?? []).find((item) => item.id === profileId));
 
-  // Restart now: once the browser the user stopped has ended, offer the Launch dialog.
+  // Restart now: once the browser the user stopped has ended, start it again.
   $effect(() => {
     if (restarting && !running) {
       restarting = false;
-      launchOpen = true;
+      if (profile) launchProfile(profile, {});
     }
   });
 
@@ -365,7 +364,7 @@
       {:else if active}
         <Button variant="primary" href="/browsers/{active.id}">{queued ? 'Waiting to start' : 'Running'} · Open browser →</Button>
       {:else}
-        <Button variant="primary" onclick={() => (launchOpen = true)}>Launch</Button>
+        <Button variant="primary" onclick={() => launchProfile(current, {})}>Launch</Button>
       {/if}
     {/snippet}
 
@@ -475,7 +474,6 @@
       void goto('/profiles');
     }}
   />
-  {#if launchOpen}<LaunchDialog bind:open={launchOpen} profileId={current.id} />{/if}
   <ExportProfileDialog bind:open={exportOpen} profileId={current.id} profileName={current.name} />
   <SaveAsTemplateDialog bind:open={tplOpen} profileId={current.id} profileName={current.name} />
   <ReapplyTemplateDialog bind:open={reapplyOpen} profileId={current.id} onapplied={load} />

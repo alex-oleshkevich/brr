@@ -5,9 +5,12 @@ use crate::common;
 use std::sync::Arc;
 
 use brr_core::{
-    BitwardenStatus, CredentialId, CredentialSelectors, CredentialSource, Error, now_ms,
+    BitwardenStatus, CredentialId, CredentialSelectors, CredentialSource, Error, ProfileId, now_ms,
 };
-use brr_daemon::{App, ops, services::credentials::unseal};
+use brr_daemon::{
+    App, ops,
+    services::{bitwarden, credentials::unseal},
+};
 use brr_store::{credential, secret};
 use serde_json::{Value, json};
 use test_case::test_case;
@@ -17,6 +20,7 @@ use common::{ctx, scratch_app};
 const ITEM_ID: &str = "0b2c1d4e-0000-4000-8000-000000000001";
 const SITE: &str = "https://example.com";
 const DEFAULT_SERVER: &str = "https://vault.bitwarden.com";
+const PROFILE_NAME: &str = "passkeys";
 
 async fn call(app: &Arc<App>, name: &str, input: Value) -> Result<Value, Error> {
     ops::dispatch(ctx(app), ops::find(name).unwrap(), input).await
@@ -139,9 +143,30 @@ async fn linked_credential_lists_without_secrets_and_deletes() {
     assert_eq!(item["source"], "bitwarden");
     assert_eq!(item["bitwarden_item_id"], ITEM_ID);
     assert_eq!(item["username"], "");
+    assert_eq!(item["passkeys"], json!([]));
     assert!(
         matches!(&refused, Err(Error::InvalidArgument { field, .. }) if field == "password"),
         "{refused:?}"
     );
     assert_eq!(deleted.unwrap()["deleted"], true);
+}
+
+#[tokio::test]
+async fn passkeys_of_a_locked_vault_are_left_out() {
+    let (_dir, app) = scratch_app().await;
+    let id = linked_row(&app).await;
+    let profile = call(
+        &app,
+        "profile.create",
+        json!({"name": PROFILE_NAME, "template": "chromium-headless"}),
+    )
+    .await
+    .unwrap();
+    let profile_id: ProfileId = serde_json::from_value(profile["id"].clone()).unwrap();
+    app.store
+        .run(move |c| credential::set_profiles(c, &id, &[profile_id]))
+        .await
+        .unwrap();
+
+    assert!(bitwarden::passkeys(&app, profile_id).await.is_empty());
 }

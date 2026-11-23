@@ -1,0 +1,28 @@
+# uncloud deployment for brr.aresa.me: just deploy (needs BRR_OPERATOR_KEY from .envrc)
+# brr guards everything itself with the operator key (ADR 0007); MCP clients sign in through OAuth.
+services:
+  brr:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: brr:{{date "20060102-150405"}}
+    shm_size: 1gb
+    # 988 is the host's docker group: brr starts each browser in its own container (sandbox.mode docker).
+    user: "1000:988"
+    environment:
+      # ssh.aresa.me has about 3 GB of RAM shared with other services.
+      BRR_LIMITS__MAX_INSTANCES: "2"
+      BRR_LIMITS__MAX_TABS_TOTAL: "10"
+      BRR_SERVER__PUBLIC_URL: "https://brr.aresa.me"
+    volumes:
+      - brr-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    x-caddy: |
+      brr.aresa.me {
+        reverse_proxy {{upstreams 9898}} {
+          import common_proxy
+        }
+      }
+
+volumes:
+  brr-data:

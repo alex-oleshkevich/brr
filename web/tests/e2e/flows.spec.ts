@@ -43,11 +43,11 @@ test('launch a browser from the Browsers page, then open it from the toast', asy
   await page.getByRole('button', { name: 'Launch' }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Profile', { exact: true }).selectOption({ label: NEW_PROFILE });
-  await expect(dialog.getByRole('heading', { name: `Launch ${NEW_PROFILE}` })).toBeVisible();
-  await expect(dialog.getByLabel('Start page (optional)')).toBeVisible();
-  // Built-in profiles are not offered, and the advanced options sit behind a disclosure.
+  // The dialog only picks the profile; start page and launch options live in the profile's Startup settings.
+  await expect(dialog.getByRole('heading', { name: 'Launch a browser' })).toBeVisible();
+  await expect(dialog.getByLabel('Start page')).toHaveCount(0);
+  await expect(dialog.getByLabel('Priority')).toHaveCount(0);
   await expect(dialog.getByLabel('Profile', { exact: true }).locator('option', { hasText: 'oneshot' })).toHaveCount(0);
-  await expect(dialog.getByLabel('Priority')).toBeHidden();
   await dialog.getByRole('button', { name: 'Launch', exact: true }).click();
 
   // The dialog closes at once; a toast follows the launch.
@@ -136,7 +136,7 @@ test('tabs: open a new tab from the Tabs card', async ({ page, request, baseURL,
   await ready(page);
 
   const before = (await (await request.get(`/v1/instances/${instanceId}/tabs`)).json()).tabs.length;
-  await page.getByRole('button', { name: 'New tab' }).click();
+  await page.getByRole('button', { name: 'New tab', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New tab' });
   await dialog.getByLabel('Address (optional)').fill(`${baseURL}/v1/system/info`);
   await dialog.getByRole('button', { name: 'Open tab' }).click();
@@ -450,7 +450,7 @@ test('first-user flow: Template with a proxy and an extension, Profile, launch, 
 
     // Launch, then stop.
     await page.getByRole('button', { name: 'Launch', exact: true }).click();
-    await page.getByRole('dialog', { name: `Launch ${FLOW_PROFILE}` }).getByRole('button', { name: 'Launch', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText(`Started ${FLOW_PROFILE}`)).toBeVisible();
     await page.getByRole('button', { name: 'Open', exact: true }).click();
     await expect(page).toHaveURL(/\/browsers\/[0-9A-Z]{26}$/);

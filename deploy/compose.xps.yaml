@@ -1,0 +1,24 @@
+# uncloud deployment for xps, reachable only on the tailnet at http://100.115.50.8:9898:
+# BRR_DEPLOY_CONTEXT=xps BRR_DEPLOY_SSH=alex@100.115.50.8 BRR_DEPLOY_COMPOSE=compose.xps.yaml just deploy
+# brr guards everything with the operator key (ADR 0007); over plain http there is no OAuth, so MCP
+# clients send Authorization: Bearer <operator key>.
+services:
+  brr:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: brr:{{date "20060102-150405"}}
+    shm_size: 1gb
+    # 968 is the host's docker group: brr starts each browser in its own container (sandbox.mode docker).
+    user: "1000:968"
+    environment:
+      BRR_LIMITS__MAX_INSTANCES: "8"
+      BRR_SERVER__PUBLIC_URL: "http://100.115.50.8:9898"
+    volumes:
+      - brr-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    x-ports:
+      - 100.115.50.8:9898:9898@host
+
+volumes:
+  brr-data:

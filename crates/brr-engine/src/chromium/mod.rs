@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use brr_cdp::{Cdp, SessionId};
-use brr_core::{Cookie, Display, Error, TargetId, WaitUntil, WebRtcPolicy};
+use brr_core::{Cookie, Display, Error, Passkey, TargetId, WaitUntil, WebRtcPolicy};
 use serde_json::{Value, json};
 use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
@@ -65,6 +65,7 @@ const X11_FLAG: &str = "--ozone-platform=x11";
 // The docker sandbox's container is the boundary; Chromium's own sandbox needs privileges the
 // container drops.
 const NO_SANDBOX_FLAG: &str = "--no-sandbox";
+const FINGERPRINT_FLAG: &str = "--fingerprint=";
 
 #[derive(Clone)]
 pub struct Chromium {
@@ -78,6 +79,8 @@ struct Inner {
     network_buffer: usize,
     // Applied to every page that attaches: the Profile's viewport and geolocation.
     profile_view: EmulateOptions,
+    // Added to a virtual authenticator in every page and iframe session.
+    passkeys: Vec<Passkey>,
     // What a Tab without options of its own does to its pages; copied into each new Tab.
     content_defaults: Mutex<Option<ContentOptions>>,
     tabs: Mutex<HashMap<TargetId, Tab>>,
@@ -168,6 +171,9 @@ pub(crate) fn args(spec: &LaunchSpec, in_container: bool) -> Vec<OsString> {
     }
     if spec.sandbox.is_some() {
         args.push(NO_SANDBOX_FLAG.into());
+    }
+    if let Some(seed) = spec.fingerprint_seed {
+        args.push(format!("{FINGERPRINT_FLAG}{seed}").into());
     }
     args.extend(spec.settings.args.iter().map(OsString::from));
     args.push(BLANK_PAGE.into());
@@ -290,6 +296,7 @@ impl Chromium {
                 geolocation: spec.settings.geolocation.clone(),
                 ..EmulateOptions::default()
             },
+            passkeys: std::mem::take(&mut spec.passkeys),
             content_defaults: Mutex::default(),
             tabs: Mutex::default(),
             routes: Mutex::default(),

@@ -127,7 +127,7 @@ static REAPPLY_TEMPLATE: OperationSpec = OperationSpec {
     },
     cli: &["profile", "reapply-template"],
     cli_positional: &["profile"],
-    mcp_tool: Some("profile_reapply_template"),
+    mcp_tool: None,
     read_only: false,
     capability: None,
     input_schema: schema::<ReapplyInput>,

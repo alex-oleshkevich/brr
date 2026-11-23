@@ -2,13 +2,14 @@ use std::{cmp::Ordering, collections::BTreeMap, ffi::OsString, fmt, path::PathBu
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use serde_json::Value;
 
 use crate::{
     error::Error,
     id::{
         ArtifactId, AssetId, BackupId, BuildId, CaptchaSolveId, ClientId, CredentialId,
-        ExtensionId, HostId, InstanceId, LeaseId, LoginCheckId, PoolId, ProfileId, ProxyId, TabId,
-        TargetId, TemplateId,
+        ExtensionId, HostId, InstanceId, LeaseId, LoginCheckId, McpCallId, PoolId, ProfileId,
+        ProxyId, TabId, TargetId, TemplateId,
     },
     state::{InstanceState, TabState},
 };
@@ -43,6 +44,10 @@ const GEOLOCATION_FIELD: &str = "settings.geolocation";
 const PREFS_FIELD: &str = "settings.prefs";
 const VIEWPORT_FIELD: &str = "settings.viewport";
 const FINGERPRINT_SCREEN_FIELD: &str = "settings.fingerprint.screen";
+const MAX_PRIORITY: u8 = 9;
+const PRIORITY_FIELD: &str = "settings.priority";
+const START_URL_FIELD: &str = "settings.start_url";
+const START_URL_PREFIXES: [&str; 3] = ["http://", "https://", "file://"];
 const MAX_PREF_KEY_LEN: usize = 200;
 pub(crate) const MAX_SCREEN_SIDE: u32 = 10_000;
 const LOCALE_FIELD: &str = "settings.locale";
@@ -62,7 +67,7 @@ macro_rules! enums {
 
 enums! {
     Engine { Chromium, Camoufox }
-    Capability { Pdf, Mhtml, Screencast, UnpackedExtensions, Har, RequestInterception, FingerprintConfig }
+    Capability { Pdf, Mhtml, Screencast, UnpackedExtensions, Har, RequestInterception, FingerprintConfig, Passkeys }
     BuildSource { Cft, HeadlessShell, Ungoogled, FingerprintChromium, Brave, Edge, System, Camoufox }
     BuildState { Installing, Installed, Failed, Registered }
     InstallPhase { Downloading, Extracting }
@@ -72,7 +77,7 @@ enums! {
     AdmissionMode { Queue, Reject, Evict }
     ClientKind { Mcp, Cli, Rest, Ui, Connect }
     WaitUntil { Load, Domcontentloaded, Networkidle }
-    Toolset { Browser, Instances, Profiles, Builds, Network, Credentials, Captcha, Storage, System }
+    Toolset { Browser, Instances, Profiles, Builds, Network, Credentials, Captcha, Storage, System, Web }
     Order { Asc, Desc }
     KeySource { Keyring, File }
     Theme { System, Light, Dark }
@@ -95,6 +100,13 @@ enums! {
     PasswordCsvFormat { Chrome, Firefox }
     CaptchaType { RecaptchaV2, RecaptchaV3, Hcaptcha, Turnstile, Funcaptcha, Geetest, Image }
     CaptchaResult { Solved, Failed }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Via {
+    Rest,
+    Mcp,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -140,6 +152,7 @@ impl Capability {
             Capability::Har => "har",
             Capability::RequestInterception => "request_interception",
             Capability::FingerprintConfig => "fingerprint_config",
+            Capability::Passkeys => "passkeys",
         }
     }
 }
@@ -211,7 +224,7 @@ impl FromStr for BuildSource {
 }
 
 impl Toolset {
-    pub const ALL: [Toolset; 9] = [
+    pub const ALL: [Toolset; 10] = [
         Toolset::Browser,
         Toolset::Instances,
         Toolset::Profiles,
@@ -221,6 +234,7 @@ impl Toolset {
         Toolset::Captcha,
         Toolset::Storage,
         Toolset::System,
+        Toolset::Web,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -234,6 +248,7 @@ impl Toolset {
             Toolset::Captcha => "captcha",
             Toolset::Storage => "storage",
             Toolset::System => "system",
+            Toolset::Web => "web",
         }
     }
 
@@ -500,6 +515,20 @@ pub struct ProfileSettings {
     pub download_max_mb: Option<u64>,
     #[serde(default)]
     pub retention: RetentionOverrides,
+    #[serde(default)]
+    pub start_url: Option<String>,
+    #[serde(default = "default_restore_tabs")]
+    pub restore_tabs: bool,
+    #[serde(default)]
+    pub priority: Option<u8>,
+    #[serde(default)]
+    pub admission: Option<AdmissionMode>,
+    #[serde(default)]
+    pub exclusive: bool,
+}
+
+fn default_restore_tabs() -> bool {
+    true
 }
 
 impl Default for ProfileSettings {
@@ -530,6 +559,11 @@ impl Default for ProfileSettings {
             companion: false,
             download_max_mb: None,
             retention: RetentionOverrides::default(),
+            start_url: None,
+            restore_tabs: true,
+            priority: None,
+            admission: None,
+            exclusive: false,
         }
     }
 }
@@ -653,6 +687,28 @@ impl ProfileSettings {
             return Err(Error::InvalidArgument {
                 field: TIMEZONE_FIELD.to_string(),
                 message: "use an IANA time zone name such as Europe/Berlin or UTC".to_string(),
+            });
+        }
+
+        if self
+            .priority
+            .is_some_and(|priority| priority > MAX_PRIORITY)
+        {
+            return Err(Error::InvalidArgument {
+                field: PRIORITY_FIELD.to_string(),
+                message: format!("must be within 0..={MAX_PRIORITY}"),
+            });
+        }
+
+        if let Some(url) = &self.start_url
+            && !START_URL_PREFIXES
+                .iter()
+                .any(|prefix| url.starts_with(prefix))
+        {
+            return Err(Error::InvalidArgument {
+                field: START_URL_FIELD.to_string(),
+                message: "use a full address starting with http://, https:// or file://"
+                    .to_string(),
             });
         }
 
@@ -1081,12 +1137,20 @@ pub struct Credential {
     pub username: String,
     pub selectors: CredentialSelectors,
     pub totp_set: bool,
+    pub passkeys: Vec<PasskeyInfo>,
     pub source: CredentialSource,
     pub bitwarden_item_id: Option<String>,
     pub profile_ids: Vec<ProfileId>,
     pub last_login: Option<LastLogin>,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+// Which site a passkey signs in to; its key never leaves the vault and the browser.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct PasskeyInfo {
+    pub rp_id: String,
+    pub user_name: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -1107,6 +1171,7 @@ pub struct BitwardenItem {
     pub uris: Vec<String>,
     pub username: String,
     pub has_totp: bool,
+    pub passkeys: Vec<PasskeyInfo>,
     pub linked: Option<CredentialId>,
 }
 
@@ -1153,6 +1218,52 @@ pub struct Backup {
     pub location: String,
     pub size_bytes: u64,
     pub created_at: i64,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct McpCall {
+    pub id: McpCallId,
+    pub ts: i64,
+    pub client_id: ClientId,
+    pub client_label: String,
+    pub tool: String,
+    pub args: Value,
+    pub ok: bool,
+    pub error_code: Option<String>,
+    pub error_message: Option<String>,
+    pub result: Option<Value>,
+    pub duration_ms: u64,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct McpCallSummary {
+    pub id: McpCallId,
+    pub ts: i64,
+    pub client_id: ClientId,
+    pub client_label: String,
+    pub tool: String,
+    pub ok: bool,
+    pub error_code: Option<String>,
+    pub duration_ms: u64,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct OauthGrant {
+    pub id: String,
+    pub client_name: String,
+    pub redirect_host: String,
+    pub created_at: i64,
+    pub last_used_at: Option<i64>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct McpToolInfo {
+    pub name: String,
+    pub op: String,
+    pub toolset: Toolset,
+    pub summary: String,
+    pub read_only: bool,
+    pub enabled: bool,
 }
 
 pub fn site_origin(url: &str) -> Option<String> {

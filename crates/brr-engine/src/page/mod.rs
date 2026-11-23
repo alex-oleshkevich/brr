@@ -34,7 +34,7 @@ pub use input::{
     WaitCondition,
 };
 pub use login::{EvaluateLock, LoginFields};
-pub use network::{ConsoleMessage, HAR_MAX_ENTRIES, NetworkEntry, StorageArea};
+pub use network::{ConsoleMessage, HAR_MAX_ENTRIES, MainResponse, NetworkEntry, StorageArea};
 pub use read::{Link, Metadata};
 pub(crate) use screencast::number;
 pub use screencast::{FrameMetadata, Screencast, ScreencastFrame, jpeg_size};

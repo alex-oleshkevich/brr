@@ -128,11 +128,15 @@ pub fn view(
     profile_ids: Vec<ProfileId>,
     last_login: Option<LastLogin>,
 ) -> Result<Credential, Error> {
-    let (username, totp_set) = match &row.bitwarden_item_id {
+    let (username, totp_set, passkeys) = match &row.bitwarden_item_id {
         Some(item_id) if row.source == CredentialSource::Bitwarden => {
             app.bitwarden.summary(item_id)
         }
-        _ => (open_username(&app.secrets, row)?, row.totp_enc.is_some()),
+        _ => (
+            open_username(&app.secrets, row)?,
+            row.totp_enc.is_some(),
+            Vec::new(),
+        ),
     };
 
     Ok(Credential {
@@ -142,6 +146,7 @@ pub fn view(
         username,
         selectors: row.selectors.clone(),
         totp_set,
+        passkeys,
         source: row.source,
         bitwarden_item_id: row.bitwarden_item_id.clone(),
         profile_ids,

@@ -119,6 +119,8 @@ fn spec(
         network_buffer: 1000,
         camoufox,
         sandbox: None,
+        fingerprint_seed: None,
+        passkeys: Vec::new(),
     }
 }
 

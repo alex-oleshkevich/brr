@@ -45,13 +45,14 @@ const USER_AGENT: &str = concat!("brr/", env!("CARGO_PKG_VERSION"));
 const CHROMIUM_CHANNELS: [&str; 4] = ["stable", "beta", "dev", "canary"];
 const STABLE_ONLY: [&str; 1] = ["stable"];
 const LATEST_COMPATIBLE: [&str; 1] = ["latest-compatible"];
-const CHROMIUM_CAPABILITIES: [Capability; 6] = [
+const CHROMIUM_CAPABILITIES: [Capability; 7] = [
     Capability::Pdf,
     Capability::Mhtml,
     Capability::Screencast,
     Capability::UnpackedExtensions,
     Capability::Har,
     Capability::RequestInterception,
+    Capability::Passkeys,
 ];
 
 #[derive(Debug, Clone, PartialEq)]

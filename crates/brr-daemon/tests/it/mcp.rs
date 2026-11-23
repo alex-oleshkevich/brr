@@ -130,12 +130,12 @@ async fn call_success_and_error() {
     assert_eq!(client["kind"], "mcp");
     let client_id = client["id"].as_str().unwrap();
 
-    let settings = call(addr, "settings_get", json!({ "client_id": client_id })).await;
+    let profiles = call(addr, "profile_list", json!({ "client_id": client_id })).await;
     assert!(
-        settings["structuredContent"]["settings"].is_object(),
-        "{settings}"
+        profiles["structuredContent"]["profiles"].is_array(),
+        "{profiles}"
     );
-    assert_eq!(settings["isError"], false);
+    assert_eq!(profiles["isError"], false);
 
     let failed = call(addr, "profile_get", json!({ "profile": "nope" })).await;
     assert_eq!(failed["isError"], true);
@@ -147,7 +147,7 @@ async fn call_success_and_error() {
 
     let expired = call(
         addr,
-        "settings_get",
+        "profile_list",
         json!({ "client_id": ClientId::new().as_str() }),
     )
     .await;
@@ -275,4 +275,102 @@ async fn forwarder_registers_a_new_client_when_its_own_is_gone() {
         .unwrap()
         .unwrap()
         .unwrap();
+}
+
+async fn disable(app: &Arc<App>, tools: Value) -> Result<Value, Error> {
+    ops::dispatch(
+        ctx(app),
+        ops::find("settings.set").unwrap(),
+        json!({"mcp.disabled_tools": tools}),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn disabled_tool_is_unlisted_and_answers_an_error() {
+    let (_dir, app) = scratch_app().await;
+    let addr = listen(&app).await;
+
+    disable(&app, json!(["profile_list"])).await.unwrap();
+
+    assert!(
+        !tool_names(addr, "")
+            .await
+            .contains(&"profile_list".to_string())
+    );
+    let refused = call(addr, "profile_list", json!({})).await;
+    assert_eq!(refused["isError"], true, "{refused}");
+    assert!(
+        refused["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("tool profile_list is disabled in Settings › Agents"),
+        "{refused}"
+    );
+
+    disable(&app, json!([])).await.unwrap();
+    assert!(
+        tool_names(addr, "")
+            .await
+            .contains(&"profile_list".to_string())
+    );
+}
+
+#[tokio::test]
+async fn via_header_marks_a_rest_call_as_agent() {
+    let (_dir, app) = scratch_app().await;
+    let addr = listen(&app).await;
+    disable(&app, json!(["profile_list"])).await.unwrap();
+    let url = format!("http://{addr}/v1/ops/profile.list");
+    let client = reqwest::Client::new();
+
+    let plain = client.post(&url).json(&json!({})).send().await.unwrap();
+    let agent = client
+        .post(&url)
+        .header("brr-via", "mcp")
+        .json(&json!({}))
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(plain.status(), 200);
+    assert_eq!(agent.status(), 400);
+    let body: Value = agent.json().await.unwrap();
+    assert!(
+        body["message"].as_str().unwrap().contains("is disabled"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn settings_reject_an_unknown_disabled_tool() {
+    let (_dir, app) = scratch_app().await;
+
+    let error = disable(&app, json!(["no_such_tool"])).await.unwrap_err();
+
+    assert!(
+        matches!(&error, Error::InvalidArgument { field, message }
+            if field == "mcp.disabled_tools" && message == "unknown tool no_such_tool"),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn mcp_tools_op_reports_enabled() {
+    let (_dir, app) = scratch_app().await;
+
+    disable(&app, json!(["profile_list"])).await.unwrap();
+    let listed = ops::dispatch(ctx(&app), ops::find("mcp.tools").unwrap(), json!({}))
+        .await
+        .unwrap();
+    let tools = listed["tools"].as_array().unwrap();
+    let enabled = |name: &str| {
+        tools
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .map(|tool| tool["enabled"].as_bool().unwrap())
+    };
+
+    assert_eq!(enabled("profile_list"), Some(false));
+    assert_eq!(enabled("profile_get"), Some(true));
 }

@@ -62,6 +62,8 @@ fn spec(chrome: PathBuf, dir: &Path) -> LaunchSpec {
         network_buffer: 1000,
         camoufox: None,
         sandbox: None,
+        fingerprint_seed: None,
+        passkeys: Vec::new(),
     }
 }
 

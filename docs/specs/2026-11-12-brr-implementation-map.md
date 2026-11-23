@@ -36,6 +36,20 @@ extension/                 Chrome MV3 companion extension (TypeScript, bundled w
 tests/live/                live test scripts (bash + curl + jq)
 ```
 
+## Web fetch, search and MCP call log
+
+Plan: [2026-11-20-web-fetch-search-mcp-log.md](2026-11-20-web-fetch-search-mcp-log.md). Units:
+
+- `brr-core`: `web.rs` (params, results, `text_render`), `Toolset::Web`, `Via`, `McpCall*`, `McpToolInfo`, `fetch`/`search`/`mcp` settings, `Error::WebFetchFailed`.
+- `brr-store`: `mcp_call` repository and migration `0010_mcp_calls.sql`.
+- `brr-engine`: `Page::main_response` (main-frame navigation status) and `Page::snapshot_main` (main-content ARIA tree); `LaunchSpec.fingerprint_seed`.
+- `brr-daemon`:
+  - `services/web/`: `chain` (browser order, escalation, captcha, proxy), `fetch`, `search`, `serp`, `cache` (cursor paging), `pdf`.
+  - `services/mcp_log/`: sanitize, bound, queue and writer.
+  - `ops/web.rs`, `ops/mcp_tools.rs`, `ops/mcp_calls.rs`.
+  - Seams: `LaunchRequest.on_created`, `captcha::solve_now` policy override, `Ctx.via`, the dispatch gate for `mcp.disabled_tools`, retention rule `McpCallsAge`.
+- `web/`: `Agents.svelte` tool list, `Web.svelte` settings section, History › Agent calls.
+
 ## Dependency direction
 
 ```mermaid

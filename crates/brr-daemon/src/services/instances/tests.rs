@@ -3,7 +3,11 @@ use std::{fs, path::PathBuf};
 use brr_core::{Build, BuildId, BuildSource, BuildState, ConflictReason, Engine, Error};
 use test_case::test_case;
 
-use super::{ensure_no_downgrade, last_log_line, owner::exit_error};
+use super::{
+    ensure_no_downgrade, fingerprint_seed, last_log_line,
+    owner::exit_error,
+    restore::{MAX_RESTORED_TABS, restorable_urls},
+};
 
 const LAST_VERSION: &str = "131.0.6778.85\n";
 const WAYLAND_LOG: &str = "[9:9:1116/101010.1:ERROR:bus.cc(407)] Failed to connect to the bus\n\
@@ -96,4 +100,30 @@ fn downgrade_check_skips_brave() {
         ensure_no_downgrade(dir.path(), &build_row(BuildSource::Brave, "1.99.57")),
         Ok(())
     );
+}
+
+#[test_case(BuildSource::FingerprintChromium, true; "fingerprint chromium is seeded")]
+#[test_case(BuildSource::Cft, false; "chrome for testing is not")]
+#[test_case(BuildSource::Camoufox, false; "camoufox is not")]
+#[test_case(BuildSource::System, false; "a system browser is not")]
+fn fingerprint_seed_follows_the_build(source: BuildSource, seeded: bool) {
+    assert_eq!(fingerprint_seed(source).is_some(), seeded);
+}
+
+#[test_case(&["https://a.test/", "about:blank", "chrome://newtab/", "data:text/html,x", "devtools://devtools/x", "https://b.test/"], &["https://a.test/", "https://b.test/"]; "internal pages are skipped")]
+#[test_case(&[], &[]; "no tabs")]
+fn restorable_urls_keeps_pages_in_order(urls: &[&str], expected: &[&str]) {
+    assert_eq!(restorable_urls(urls.iter().copied()), expected);
+}
+
+#[test]
+fn restorable_urls_are_capped() {
+    let urls: Vec<String> = (0..MAX_RESTORED_TABS + 10)
+        .map(|n| format!("https://a.test/{n}"))
+        .collect();
+
+    let kept = restorable_urls(urls.iter().map(String::as_str));
+
+    assert_eq!(kept.len(), MAX_RESTORED_TABS);
+    assert_eq!(kept[0], "https://a.test/0");
 }

@@ -38,6 +38,7 @@
     har: 'HAR',
     request_interception: 'Interception',
     fingerprint_config: 'Fingerprint',
+    passkeys: 'Passkeys',
   };
   // What every Chromium build offers; only deviations from it get a chip of their own.
   const STANDARD: Capability[] = ['pdf', 'mhtml', 'screencast', 'unpacked_extensions', 'har', 'request_interception'];

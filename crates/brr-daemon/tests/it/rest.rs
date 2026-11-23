@@ -4,7 +4,7 @@ use crate::common;
 
 use std::{os::unix::fs::PermissionsExt, sync::Arc, time::Duration};
 
-use brr_core::{ClientKind, EventData, InstanceId, TabId};
+use brr_core::{ClientKind, Download, EventData, InstanceId, TabId};
 use brr_daemon::{App, CallClient, serve};
 use brr_store::client;
 use serde_json::{Value, json};
@@ -242,12 +242,14 @@ async fn sse_lagged_ends_the_stream() {
     // Transient events skip the database, so the burst outruns the unread connection.
     for _ in 0..LAG_EVENTS {
         app.events
-            .publish(EventData::TabNavigated {
+            .publish(EventData::DownloadStarted(Download {
                 tab_id: TabId::new(),
                 instance_id: InstanceId::new(),
-                url: String::new(),
-                title: "x".repeat(LAG_PAYLOAD),
-            })
+                artifact_id: None,
+                filename: "x".repeat(LAG_PAYLOAD),
+                size: 0,
+                reason: None,
+            }))
             .await
             .unwrap();
     }

@@ -26,6 +26,16 @@ CLI command in brackets:
 
 A one-off read of a public page: `brr shot markdown <url>`.
 
+Read or search the web without a Profile: `web_search{query}` (`brr web search <query>`) and
+`web_fetch{url}` (`brr web fetch <url>`) return clean content and handle bot checks. A long result
+has `next_cursor`: pass it as `cursor` for the next part. `web_fetch{url, keep: true}` leaves the
+Tab open and returns `tab_id` for the tab tools.
+
 `batch_run{steps: [{tool, args}]}` runs several Browser tools in one call. Use it only for steps
 you can plan without seeing the page in between, address elements by `selector` (refs go stale),
 pass `tab_id` on every step, and take a `snapshot` after it stops on an error.
+
+A brr on another machine answers 401 until you authenticate: send
+`Authorization: Bearer <operator key>` on REST, `/mcp` and `/cdp` (Playwright
+`connectOverCDP(url, { headers })`, Puppeteer `connect({ browserWSEndpoint, headers })`), or let
+an OAuth-capable MCP client sign in. Read the key from the environment; never print it.

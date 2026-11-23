@@ -301,6 +301,7 @@ async fn download_limits() {
                 priority: 5,
                 admission: AdmissionMode::Queue,
                 force: false,
+                on_created: None,
             },
         )
         .await

@@ -1,6 +1,6 @@
 use std::{future::Future, panic::AssertUnwindSafe, time::Instant};
 
-use brr_core::{ClientId, Error, InstanceId, OperationSpec, range_message};
+use brr_core::{ClientId, Error, InstanceId, OperationSpec, Via, range_message};
 use brr_store::instance;
 use futures::{FutureExt, future::BoxFuture};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::{
     app::Ctx,
-    services::{events::as_actor, leases::run_watched},
+    services::{events::as_actor, leases::run_watched, mcp_log::CallRecord},
 };
 
 mod artifacts;
@@ -31,6 +31,9 @@ mod limits;
 mod live;
 mod login;
 mod login_checks;
+mod mcp_calls;
+mod mcp_tools;
+mod oauth;
 mod oneshot;
 mod profile_archive;
 mod profiles;
@@ -47,6 +50,7 @@ mod tabs;
 mod templates;
 mod tool;
 mod usage;
+mod web;
 
 pub(crate) use tool::TabCall;
 
@@ -83,12 +87,46 @@ pub async fn dispatch(ctx: Ctx, op: &'static OpRegistration, input: Value) -> Re
     // The Client's idle timer must not run out under its own long call.
     let _calling = ctx.app.clients.in_call(&ctx.app, &client_id).await;
 
+    if ctx.via != Via::Mcp {
+        return run(ctx, op, input).await;
+    }
+
+    let record = CallRecord::start(&ctx.app, &ctx.client, op, &input);
+    let result = match disabled_tool(&ctx, op) {
+        Some(tool) => Err(invalid(
+            "tool",
+            &format!("tool {tool} is disabled in Settings › Agents"),
+        )),
+        None => run(ctx, op, input).await,
+    };
+    if let Some(record) = record {
+        record.finish(&result);
+    }
+
+    result
+}
+
+async fn run(ctx: Ctx, op: &'static OpRegistration, input: Value) -> Result<Value, Error> {
+    let client_id = ctx.client.client_id.clone();
+
     logged(
         op.spec.name,
         &client_id,
         run_watched((op.handler)(ctx, input)),
     )
     .await
+}
+
+fn disabled_tool(ctx: &Ctx, op: &OpRegistration) -> Option<&'static str> {
+    let tool = op.spec.mcp_tool?;
+
+    ctx.app
+        .settings()
+        .mcp
+        .disabled_tools
+        .iter()
+        .any(|name| name == tool)
+        .then_some(tool)
 }
 
 // A panic in a dependency answers this one call with Internal instead of dropping the connection;

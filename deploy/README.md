@@ -14,7 +14,7 @@ docker run -d --name brr --shm-size=2g -p 127.0.0.1:9898:9898 -v brr-data:/data 
 | Flag | Why |
 |---|---|
 | `--shm-size=2g` | Docker's default 64 MB `/dev/shm` crashes renderers under load ("Aw, Snap"). brr also passes `--disable-dev-shm-usage` to Chromium inside containers, but a large `/dev/shm` is faster. `brr doctor` warns below 512 MB. |
-| `-p 127.0.0.1:9898:9898` | brr has no authentication (ADR 0002). Anyone who can reach the port can launch Instances, run JavaScript in logged-in Profiles and use Credentials. **Never publish it beyond 127.0.0.1** unless a network boundary you control sits in front. |
+| `-p 127.0.0.1:9898:9898` | Without an operator key brr has no authentication: anyone who can reach the port can launch Instances, run JavaScript in logged-in Profiles and use Credentials. Publish it beyond 127.0.0.1 only with `/data/config/brr/operator.key` (mode 600) and `BRR_SERVER__PUBLIC_URL` set (ADR 0007). |
 | `-v brr-data:/data` | Profiles, Builds, the database and the vault key live under `/data`. |
 | `--security-opt seccomp=...` | Sandbox policy A, below. |
 

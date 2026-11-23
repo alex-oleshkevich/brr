@@ -4,7 +4,7 @@ export type NavItem = { href: string; label: string; section: NavSection };
 
 export const nav: NavItem[] = [
   { href: '/', label: 'Overview', section: 'Work' },
-  { href: '/browsers', label: 'Browsers', section: 'Work' },
+  { href: '/browsers', label: 'Running', section: 'Work' },
   { href: '/history', label: 'History', section: 'Work' },
   { href: '/profiles', label: 'Profiles', section: 'Library' },
   { href: '/templates', label: 'Templates', section: 'Library' },

@@ -19,11 +19,17 @@ pub async fn run(boot: &Boot) -> anyhow::Result<()> {
     format::data(GUIDE)?;
 
     let mut out = String::from("## Right now\n\n");
-    let bind = boot.settings.server.bind;
-    writeln!(
-        out,
-        "- Web UI: http://{bind}/ · MCP over HTTP: http://{bind}/mcp"
-    )?;
+    let base = match &boot.settings.server.public_url {
+        Some(public_url) => public_url.trim_end_matches('/').to_string(),
+        None => format!("http://{}", boot.settings.server.bind),
+    };
+    writeln!(out, "- Web UI: {base}/ · MCP over HTTP: {base}/mcp")?;
+    if boot.paths.operator_key_file().exists() {
+        writeln!(
+            out,
+            "- Over TCP this brr needs the operator key: `Authorization: Bearer <operator key>`"
+        )?;
+    }
 
     let remote = Remote::new(&boot.paths.socket(&boot.settings))?;
     if !remote.is_up().await {

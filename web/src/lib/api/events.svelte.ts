@@ -1,3 +1,4 @@
+import { redirectIfUnauthorized } from '../login';
 import type { components } from './schema';
 import { noteUiClient, session, startSession } from './session';
 
@@ -76,6 +77,10 @@ class EventStream {
         signal: abort.signal,
       });
 
+      if (response.status === 401) {
+        await redirectIfUnauthorized(response);
+        return false;
+      }
       if (response.status === 404) {
         const body = await response.json().catch(() => null);
         if (body?.code === 'NotFound') {

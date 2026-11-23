@@ -13,23 +13,37 @@ use brr_proto::MAX_MESSAGE_BYTES;
 use super::ops::ApiError;
 use crate::{app::App, services::relay::Relay};
 
+pub const RELAY_PATH: &str = "/v1/extension-relay";
 const EXTENSION_ORIGINS: [&str; 2] = ["chrome-extension://", "moz-extension://"];
+const CHROME_EXTENSION_ORIGIN: &str = "chrome-extension://";
 
 pub fn routes() -> Router<Arc<App>> {
-    Router::new().route("/v1/extension-relay", get(upgrade))
+    Router::new().route(RELAY_PATH, get(upgrade))
 }
 
-// The one Origin check in the daemon (ADR 0002, Exception): a web page can open this socket too,
-// but it cannot forge an extension Origin, so only the companion becomes a browser to the agent.
+// A web page can open this socket too, but it cannot forge an extension Origin, so only the
+// companion becomes a browser to the agent (ADR 0007). The gate pins the id on a keyed TCP listener.
 fn from_extension(headers: &HeaderMap) -> bool {
-    headers
-        .get(ORIGIN)
-        .and_then(|origin| origin.to_str().ok())
-        .is_some_and(|origin| {
-            EXTENSION_ORIGINS
-                .iter()
-                .any(|prefix| origin.starts_with(prefix))
-        })
+    origin(headers).is_some_and(|origin| {
+        EXTENSION_ORIGINS
+            .iter()
+            .any(|prefix| origin.starts_with(prefix))
+    })
+}
+
+// Over TCP with an operator key, only the companion with the configured id may connect.
+pub fn pinned(headers: &HeaderMap, extension_id: Option<&str>) -> bool {
+    let (Some(origin), Some(extension_id)) = (origin(headers), extension_id) else {
+        return false;
+    };
+
+    origin
+        .strip_prefix(CHROME_EXTENSION_ORIGIN)
+        .is_some_and(|id| id == extension_id)
+}
+
+fn origin(headers: &HeaderMap) -> Option<&str> {
+    headers.get(ORIGIN)?.to_str().ok()
 }
 
 async fn upgrade(

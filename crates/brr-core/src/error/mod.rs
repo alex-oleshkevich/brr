@@ -4,7 +4,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::{id::ClientId, model::Capability};
+use crate::{
+    id::ClientId,
+    model::Capability,
+    web::{Attempt, AttemptOutcome},
+};
 
 pub const EXIT_DAEMON_UNREACHABLE: u8 = 69;
 
@@ -17,6 +21,11 @@ const BITWARDEN_LOCKED_HELP: &str = "Bitwarden is not connected or its vault cou
 const SIZE_UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
 const SERDE_INTEGER: &str = "invalid value: integer `";
 const SERDE_EXPECTED: &str = "`, expected ";
+const WEB_FETCH_BLOCKED: &str = "blocked on every browser";
+const WEB_FETCH_EVERY: &str = "every attempt failed";
+const WEB_FETCH_TIMED_OUT: &str = " (timed out)";
+const WEB_FETCH_EXIT: u8 = 24;
+const UNAUTHORIZED_EXIT: u8 = 25;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "code", content = "details")]
@@ -85,6 +94,13 @@ pub enum Error {
     Internal { message: String },
     #[error("{BITWARDEN_LOCKED_HELP}")]
     BitwardenLocked,
+    #[error("sign in with the operator key")]
+    Unauthorized,
+    #[error("{}", web_fetch_message(*timed_out, attempts))]
+    WebFetchFailed {
+        timed_out: bool,
+        attempts: Vec<Attempt>,
+    },
 }
 
 // Fixed strings: a site's own error text may echo the username or password.
@@ -218,6 +234,32 @@ fn human_size(bytes: u64) -> String {
     )
 }
 
+fn web_fetch_message(timed_out: bool, attempts: &[Attempt]) -> String {
+    let blocked = attempts
+        .iter()
+        .any(|attempt| matches!(attempt.result, AttemptOutcome::Blocked { .. }));
+    let failed = attempts
+        .iter()
+        .rev()
+        .find_map(|attempt| match &attempt.result {
+            AttemptOutcome::Failed { message, .. } => Some(message.as_str()),
+            _ => None,
+        });
+    let mut message = if blocked {
+        WEB_FETCH_BLOCKED.to_string()
+    } else if let Some(failed) = failed {
+        failed.to_string()
+    } else {
+        WEB_FETCH_EVERY.to_string()
+    };
+
+    if timed_out {
+        message.push_str(WEB_FETCH_TIMED_OUT);
+    }
+
+    message
+}
+
 // serde words an out-of-range integer as "invalid value: integer `-5`, expected u32"; a person
 // needs the range instead.
 pub fn range_message(message: &str) -> Option<String> {
@@ -274,6 +316,8 @@ impl Error {
             Error::StorageUnavailable { .. } => "StorageUnavailable",
             Error::Timeout { .. } => "Timeout",
             Error::BitwardenLocked => "BitwardenLocked",
+            Error::Unauthorized => "Unauthorized",
+            Error::WebFetchFailed { .. } => "WebFetchFailed",
             Error::Internal { .. } => "Internal",
         }
     }
@@ -298,9 +342,12 @@ impl Error {
             | Error::LoginFailed { .. }
             | Error::CaptchaFailed => 422,
             Error::DependencyMissing { .. } | Error::StorageUnavailable { .. } => 503,
-            Error::ProxyUnhealthy | Error::NavigationFailed { .. } => 502,
+            Error::ProxyUnhealthy
+            | Error::NavigationFailed { .. }
+            | Error::WebFetchFailed { .. } => 502,
             Error::CaptchaBudgetExceeded => 402,
             Error::Timeout { .. } => 504,
+            Error::Unauthorized => 401,
             Error::Internal { .. } => 500,
         }
     }
@@ -330,6 +377,8 @@ impl Error {
             Error::StorageUnavailable { .. } => 21,
             Error::Timeout { .. } => 22,
             Error::BitwardenLocked => 23,
+            Error::WebFetchFailed { .. } => WEB_FETCH_EXIT,
+            Error::Unauthorized => UNAUTHORIZED_EXIT,
         }
     }
 

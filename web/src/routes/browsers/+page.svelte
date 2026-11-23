@@ -99,7 +99,7 @@
   }
 </script>
 
-<PageHeader title="Browsers" description="Browsers brr is running or attached to. Click one to watch it or take control.">
+<PageHeader title="Running" description="Browsers brr is running or attached to. Click one to watch it or take control.">
   {#snippet actions()}
     <Button icon="plus" onclick={() => (attaching = true)}>Attach</Button>
     <Button variant="primary" icon="plus" onclick={() => (launching = true)}>Launch</Button>

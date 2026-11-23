@@ -3,6 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{Map, Value, json};
 
 const CAUSE_PREFIX: &str = "TYPE_";
+const TOP_DOCUMENT_CAUSE: &str = "TYPE_DOCUMENT";
 const MS_PER_SECOND: f64 = 1000.0;
 
 fn now_secs() -> f64 {
@@ -66,20 +67,33 @@ pub(super) fn translate(method: &str, params: &Value) -> Option<(&'static str, V
     let now = now_secs();
 
     Some(match method {
-        "Network.requestWillBeSent" => (
-            "Network.requestWillBeSent",
-            json!({
-                "requestId": params["requestId"],
-                "timestamp": now,
-                "wallTime": now,
-                "request": {
-                    "url": params["url"],
-                    "method": params["method"],
-                    "headers": header_map(&params["headers"]),
-                },
-                "type": resource_type(params["cause"].as_str().unwrap_or_default()),
-            }),
-        ),
+        "Network.requestWillBeSent" => {
+            let cause = params["cause"].as_str().unwrap_or_default();
+            // Only a top-level document load is the main frame's navigation; the frame id is kept
+            // for it alone, since a subdocument load may name the frame that holds the iframe.
+            let frame_id = if cause == TOP_DOCUMENT_CAUSE {
+                params["frameId"].clone()
+            } else {
+                Value::Null
+            };
+
+            (
+                "Network.requestWillBeSent",
+                json!({
+                    "requestId": params["requestId"],
+                    "timestamp": now,
+                    "wallTime": now,
+                    "request": {
+                        "url": params["url"],
+                        "method": params["method"],
+                        "headers": header_map(&params["headers"]),
+                    },
+                    "type": resource_type(cause),
+                    "frameId": frame_id,
+                    "redirectedFrom": params["redirectedFrom"],
+                }),
+            )
+        }
         "Network.responseReceived" => {
             let headers = header_map(&params["headers"]);
 

@@ -1,4 +1,4 @@
-use brr_core::{EventData, InstanceId, Order, Page, ProfileId, TabId};
+use brr_core::{EventData, InstanceId, Order, Page, ProfileId, TabId, TabState, TabTrigger};
 use brr_store::{Store, event};
 
 use super::EventBus;
@@ -10,12 +10,13 @@ fn profile_created() -> EventData {
     }
 }
 
-fn tab_navigated() -> EventData {
-    EventData::TabNavigated {
+fn tab_state_changed() -> EventData {
+    EventData::TabStateChanged {
         tab_id: TabId::new(),
         instance_id: InstanceId::new(),
-        url: "https://example.com".to_string(),
-        title: "Example".to_string(),
+        from: Some(TabState::Loading),
+        to: TabState::Ready,
+        trigger: TabTrigger::Loaded,
     }
 }
 
@@ -42,7 +43,7 @@ async fn transient_events_are_broadcast_but_not_stored() {
     let mut rx = bus.subscribe();
 
     bus.publish(profile_created()).await.unwrap();
-    bus.publish(tab_navigated()).await.unwrap();
+    bus.publish(tab_state_changed()).await.unwrap();
     bus.publish(profile_created()).await.unwrap();
 
     let mut delivered = Vec::new();
@@ -99,7 +100,7 @@ async fn seq_stays_ahead_of_transient_events_after_restart() {
 
     let mut last_seen = 0;
     for _ in 0..3 {
-        last_seen = first.publish(tab_navigated()).await.unwrap().event.seq;
+        last_seen = first.publish(tab_state_changed()).await.unwrap().event.seq;
     }
 
     let second = EventBus::new(store.clone()).await.unwrap();

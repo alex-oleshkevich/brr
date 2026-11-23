@@ -36,7 +36,7 @@ static INFO: OperationSpec = OperationSpec {
     },
     cli: &["system", "info"],
     cli_positional: &[],
-    mcp_tool: Some("system_info"),
+    mcp_tool: None,
     read_only: true,
     capability: None,
     input_schema: schema::<Empty>,
@@ -92,6 +92,15 @@ struct SystemInfo {
     hosts_max: u32,
     // True only when this machine and every enabled, reachable Host are full.
     at_capacity: bool,
+    auth: AuthInfo,
+}
+
+// What the UI needs to show connection snippets; never the key.
+#[derive(Serialize, JsonSchema)]
+struct AuthInfo {
+    enabled: bool,
+    oauth: bool,
+    public_url: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -166,6 +175,18 @@ fn info(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
             hosts_running: counts.hosts_running,
             hosts_max: counts.hosts_max,
             at_capacity: counts.at_capacity,
+            auth: match &ctx.app.auth {
+                Some(auth) => AuthInfo {
+                    enabled: true,
+                    oauth: auth.oauth_issuer().is_some(),
+                    public_url: auth.public_url().map(str::to_string),
+                },
+                None => AuthInfo {
+                    enabled: false,
+                    oauth: false,
+                    public_url: None,
+                },
+            },
         })
     }
     .boxed()

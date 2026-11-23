@@ -4,6 +4,7 @@ mod common;
 
 mod admission;
 mod artifacts;
+mod auth;
 mod backups;
 mod batch;
 mod bitwarden;
@@ -43,3 +44,4 @@ mod stats;
 mod storage_ops;
 mod system_ops;
 mod tab_tools;
+mod web;

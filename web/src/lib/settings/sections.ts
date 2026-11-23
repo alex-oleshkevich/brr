@@ -1,6 +1,6 @@
 import { page } from '$app/state';
 
-export type SettingsSectionId = 'general' | 'proxies' | 'captcha' | 'resources' | 'logins' | 'sandbox' | 'hosts' | 'capacity' | 'storage' | 'agents' | 'updates';
+export type SettingsSectionId = 'general' | 'proxies' | 'captcha' | 'resources' | 'logins' | 'sandbox' | 'hosts' | 'capacity' | 'storage' | 'agents' | 'web' | 'updates';
 
 export const settingsSections: { id: SettingsSectionId; label: string }[] = [
   { id: 'general', label: 'General' },
@@ -13,6 +13,7 @@ export const settingsSections: { id: SettingsSectionId; label: string }[] = [
   { id: 'capacity', label: 'Capacity' },
   { id: 'storage', label: 'Storage' },
   { id: 'agents', label: 'Agents' },
+  { id: 'web', label: 'Web' },
   { id: 'updates', label: 'Updates' },
 ];
 

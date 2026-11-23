@@ -25,7 +25,7 @@ Only the Chromium family and Camoufox are supported; stock Firefox is excluded (
 - B1. Several versions coexist. A Profile follows a channel (`stable`, `latest-compatible`) or pins a version. Chromium channels check CfT daily. Camoufox moves only to versions that passed the Camoufox compatibility suite (§12). Running Instances keep their version until restarted. A Build source declares its supported (os, arch, version range). On arm64, CfT pins below 153 and the fingerprint-chromium and Edge sources are rejected with `BuildMissing` and the reason (ungoogled-chromium portable and Camoufox ship arm64).
 - B2. Build installs verify checksums where the source publishes them, resume interrupted downloads, report progress events, and run at most one at a time per Build.
 - B1a. Channels per source: CfT and headless-shell `stable|beta|dev|canary` (CfT `last-known-good-versions`); ungoogled, fingerprint-chromium, Brave and Edge `stable` (latest release); Camoufox `latest-compatible` (newest release that passed R3); system Builds have no channel. When a channel moves, the new version is installed in the background; Profiles on that channel use it at their next launch. A Build is *referenced* while a Profile pins it, it is the current version of a channel some Profile follows, or a non-final Instance uses it.
-- B1b. Built-in templates: `chromium-headless` = channel `cft:stable`, falling back to the first detected system Chromium-family Build, display `headless`; `chromium-visible` = same Build, `visible`; `camoufox-stealth` = `camoufox:latest-compatible`, `virtual`, `geoip` on, ad blocking off; `camoufox-headless` = same, `headless`.
+- B1b. Built-in templates: `chromium-headless` = channel `cft:stable`, falling back to the first detected system Chromium-family Build, display `headless`; `chromium-visible` = same Build, `visible`; `camoufox-stealth` = `camoufox:latest-compatible`, `virtual`, `geoip` on, ad blocking off; `camoufox-headless` = same, `headless`; `fingerprint-chromium-headless` = `fingerprint_chromium:stable`, `headless` (the base of the `fetch` Profile, §8.6).
 - B3. Every Build declares its Capabilities. Profiles and Instances report the Capabilities of their Build.
 
 | Capability | Chromium family | Camoufox |
@@ -35,6 +35,7 @@ Only the Chromium family and Camoufox are supported; stock Firefox is excluded (
 | `unpacked_extensions` | yes: loaded through CDP `Extensions.loadUnpacked` over the pipe (needs `--enable-unsafe-extension-debugging`; branded Chrome ignores `--load-extension` since 137). chrome-headless-shell: no | yes (`.xpi`) |
 | `har`, `request_interception` | yes | yes |
 | `fingerprint_config` | fingerprint-chromium only | yes |
+| `passkeys` | yes: passkeys of linked Bitwarden items go to a CDP `WebAuthn` virtual authenticator in every page and iframe session | no |
 
 ## 3. Profiles
 
@@ -283,6 +284,8 @@ Every Tab tool acts on a Tab under the Lease rules of §7.1a. MCP lists every to
 | Tabs, Artifacts | list, open, close, switch Tabs; list and fetch Artifacts (Downloads and captures) |
 | Logins and captcha | `login(credential_id)`, `solve_captcha`, `await_human` |
 | Management | Builds, Profiles, templates, extensions, Credentials, proxies, Instances, Leases, limits, captcha settings, storage, retention, settings, events (`events_watch`) |
+| Web | `web_fetch`, `web_fetch_many`, `web_search` (§8.6) |
+| MCP | `mcp_tools` (every MCP tool with its toolset and enabled flag); `mcp_call_list`, `mcp_call_get` (the MCP call log) |
 
 - T1. Content cleanup:
   - Markdown and readability: `dom_smoothie` plus an HTML-to-Markdown crate.
@@ -343,6 +346,9 @@ Errors are `{code, message, details}` (§14). Lists take `?limit&cursor`. Every 
 | `GET /v1/events?since&kinds&limit` · `GET /v1/events/stream` (SSE) | events.list / stream |
 | `GET /v1/system/info` · `GET /v1/system/doctor` | system.info / doctor |
 | `GET /v1/usage/history?window=1d|7d` | usage.history (Browsers running per bucket by engine: hourly for `1d`, 6-hourly for `7d`; default `1d`) |
+| `POST /v1/web/fetch` · `POST /v1/web/fetch-many` · `POST /v1/web/search` | web.fetch / fetch_many / search (JSON result; MCP and the CLI print YAML, §8.6) |
+| `GET /v1/mcp/tools` | mcp.tools (every MCP tool: `name`, `op`, `toolset`, `summary`, `read_only`, `enabled`) |
+| `GET /v1/mcp/calls?tool&client_id&ok&since&until&limit&cursor` · `GET /v1/mcp/calls/{id}` | mcp_call.list / get (the MCP call log: tool, client, arguments, result, error, duration) |
 | `GET\|POST /v1/{screenshot,pdf,mhtml,markdown,content,links}` | oneshot.* (T3) |
 | WS `/v1/tabs/{id}/screencast` · WS `/v1/extension-relay` · WS `/cdp` | live view, companion relay, T4 |
 | `/mcp` · `/metrics` · `/openapi.json` · `/` (UI) | |
@@ -353,7 +359,9 @@ Tab tools take optional `tab_id` (default: current Tab) and optional `client_id`
 
 **Tab tools:** `navigate{url, wait_until}`, `go_back`, `go_forward`, `reload`, `click{button, modifiers}`, `dblclick`, `hover`, `type{text, delay}`, `fill{value}`, `press_key{key}`, `select_option{values}`, `check`, `uncheck`, `drag{to_ref|to_selector}`, `upload_file{files[]}`, `scroll{dx, dy | into_view}`, `wait_for{selector|text|url|network_idle, timeout}`, `handle_dialog{accept, prompt_text}`, `evaluate{expression}`, `screenshot` (RO, T2 params), `pdf` (RO, Cap pdf), `mhtml` (RO, Cap mhtml), `get_html` (RO), `get_text` (RO), `get_markdown` (RO), `snapshot` (RO), `get_links` (RO), `get_metadata` (RO), `cookies_get` (RO) / `cookies_set` / `cookies_clear`, `storage_get{area: local|session}` (RO) / `storage_set` / `storage_clear`, `console_messages` (RO), `network_log` (RO), `har_start` / `har_stop` (Cap har → Artifact), `emulate{viewport, device, geolocation, timezone, offline, color_scheme}`, `block_requests{patterns, types}` (Cap request_interception), `tab_list` (RO), `tab_open{url}`, `tab_close`, `tab_switch`, `tab_pin` / `tab_unpin`, `artifact_list` (RO), `artifact_fetch{id, return}` (RO), `login{credential_id}`, `solve_captcha`, `await_human{reason, timeout}`.
 
-**Management tools:** `client_list`, `client_create`, `client_end`; `build_list`, `build_available`, `build_install`, `build_remove`, `build_detect`; `template_list|get|create|update|delete`; `profile_list|get|create|update|delete|launch|reapply_template`, `profile_cookies_export|import`, `profile_bookmarks_export|import`, `profile_export|import`, `backup_list|list_all|create|restore|delete`, `login_check_list|create|update|delete|run`; `extension_list|add|remove|update`; `credential_list|create|update|delete|import`; `proxy_list|create|update|delete|import|check`, `pool_list|create|update|delete`; `instance_list|get|stop|promote|attach|detach`; `lease_list|acquire|release`; `limits_get|set`, `admission_queue`, `usage_history`; `captcha_settings_get|set`, `captcha_solves`, `captcha_stats`, `captcha_balance`; `storage_usage`, `storage_backend_get|set|test`; `retention_get|set|sweep`; `settings_get|set`; `events_watch`; `system_info`, `system_doctor`; `oneshot_screenshot|pdf|mhtml|markdown|content|links`.
+**Management tools:** `client_list`, `client_create`, `client_end`; `build_list`, `build_available`, `build_install`, `build_remove`, `build_detect`; `template_list|get|create|update|delete`; `profile_list|get|create|update|delete|launch|reapply_template`, `profile_cookies_export|import`, `profile_bookmarks_export|import`, `profile_export|import`, `backup_list|list_all|create|restore|delete`, `login_check_list|create|update|delete|run`; `extension_list|add|remove|update`; `credential_list|create|update|delete|import`; `proxy_list|create|update|delete|import|check`, `pool_list|create|update|delete`; `instance_list|get|stop|promote|attach|detach`; `lease_list|acquire|release`; `limits_get|set`, `admission_queue`, `usage_history`; `captcha_settings_get|set`, `captcha_solves`, `captcha_stats`, `captcha_balance`; `storage_usage`, `storage_backend_get|set|test`; `retention_get|set|sweep`; `settings_get|set`; `events_watch`; `system_info`, `system_doctor`; `mcp_tools`, `mcp_call_list`, `mcp_call_get`; `oneshot_screenshot|pdf|mhtml|markdown|content|links`.
+
+**Web tools:** `web_fetch{url, mode, engines, proxy, locale, timeout, cursor, keep}`, `web_fetch_many{urls[], concurrency, mode, engines, proxy, locale, timeout}`, `web_search{query, engine, limit, recency, region, locale, proxy, engines, timeout}` (§8.6). They return one text block of YAML, not JSON, and list no output schema.
 
 ### 8.4 CLI tree
 
@@ -391,6 +399,11 @@ brr retention get | set | sweep [--dry-run]
 brr settings get | set <key> <value>
 brr events [--follow] [--kinds] [--since]
 brr shot screenshot|pdf|mhtml|markdown|content|links <url> [T2 flags] [-o file]
+brr web fetch <url> [--mode main|full] [--engine ...] [--proxy id|off] [--locale] [--timeout] [--cursor] [--keep]
+brr web fetch-many <urls...> [--concurrency]
+brr web search <query> [--engine google|duckduckgo|brave] [--limit] [--recency day|week|month|year] [--region xx]
+brr mcp-tools                # every MCP tool with its toolset and whether it is enabled
+brr mcp-call list [--tool --client-id --ok --since --until] | get <id>
 ```
 `tab.take_over`, `tab.hand_back` and `tab.human_done` belong to the web UI (REST with a UI Client; any other Client gets `InvalidArgument` on `client`): they have no CLI command and no MCP tool.
 
@@ -398,7 +411,26 @@ Output is human-readable by default; `--json` prints the operation's typed outpu
 
 ### 8.5 MCP toolsets
 
-MCP tools are grouped into toolsets: `browser` (Tab tools and `tab.*`, one-shot tools), `instances` (client, instance, lease, limits, admission, usage), `profiles` (template, profile, backup, login_check, extension), `builds`, `network` (proxy, pool), `credentials`, `captcha` (captcha settings, solves, stats, balance), `storage` (storage, retention), `system` (settings, events, system). Select toolsets with `brr mcp --toolsets=a,b` and HTTP `/mcp?toolsets=a,b`. Without that, the setting `mcp.default_toolsets` applies to both (the daemon reads it for HTTP; `brr mcp` reads it for stdio). Its default is all toolsets, so MCP lists every tool unless the user narrows it; an empty list is `InvalidArgument{field: mcp.default_toolsets}`.
+MCP tools are grouped into toolsets: `browser` (Tab tools and `tab.*`, one-shot tools), `instances` (client, instance, lease, limits, admission, usage), `profiles` (template, profile, backup, login_check, extension), `builds`, `network` (proxy, pool), `credentials`, `captcha` (captcha settings, solves, stats, balance), `storage` (storage, retention), `web` (`web_fetch`, `web_fetch_many`, `web_search`), `system` (settings, events, system, `mcp_tools`, `mcp_call_list`, `mcp_call_get`). Select toolsets with `brr mcp --toolsets=a,b` and HTTP `/mcp?toolsets=a,b`. Without that, the setting `mcp.default_toolsets` applies to both (the daemon reads it for HTTP; `brr mcp` reads it for stdio). Its default is all toolsets, so MCP lists every tool unless the user narrows it; an empty list is `InvalidArgument{field: mcp.default_toolsets}`.
+
+A single tool can be switched off with the setting `mcp.disabled_tools` (MCP tool names, default none; an unknown name is `InvalidArgument{field: mcp.disabled_tools}`). A disabled tool is not listed and not callable over MCP, HTTP and stdio, including as a `batch_run` step; the call fails with `InvalidArgument{field: tool}`. REST and the CLI are not affected. The UI lists every tool by toolset (Settings › Agents, from `mcp_tools`) with a switch for each tool and each toolset.
+
+Every MCP call (a REST or CLI call is not logged) is recorded in the MCP call log: tool, Client, arguments, result, error, duration and time, with secrets that brr itself keeps (passwords, TOTP secrets, API keys, passphrases, cookie values, uploaded file bytes, archives) replaced or omitted. Each stored field is capped by `mcp.log_max_kb`, and `mcp.log_calls` turns the log off. Retention is in §11 D4. The log is shown in the UI (History › Agent calls) and read with `mcp_call_list` and `mcp_call_get`, over REST and with `brr mcp-call`. Details: [web fetch, search and MCP log plan](2026-11-20-web-fetch-search-mcp-log.md) §6.6 and §8.4.
+
+### 8.6 Web fetch and search
+
+`web_fetch`, `web_fetch_many` and `web_search` read the open web in one call, without the caller managing a Profile, Instance or Tab. Full flow, types and acceptance criteria: [2026-11-20-web-fetch-search-mcp-log.md](2026-11-20-web-fetch-search-mcp-log.md).
+
+- W1. Each attempt launches a throwaway Instance of the built-in Ephemeral `fetch` Profile (created on demand from `fingerprint-chromium-headless`; must stay Ephemeral with captcha policy `off`), with a fresh fingerprint seed per launch. It returns the page's main content as a Playwright-style ARIA YAML tree without navigation and page chrome (`mode: full` returns the whole page), plus the final URL, title, main-document status, the Build used and every attempt.
+- W2. Browser chain: Builds are tried in the order of `fetch.engines` (default fingerprint-chromium, Camoufox, system Chrome; the `engines` argument overrides it). A source with no installed Build is skipped. A block (challenge page that does not clear within `fetch.challenge_wait_s`, main-document 403, 429 or 503, or a captcha that cannot be solved) stops the attempt and moves on to the next source. Everything runs inside one deadline (`timeout`, default `fetch.timeout_s`); one attempt is capped at `fetch.attempt_timeout_s`. When no source is installed the call fails with `NotFound`; when every attempt fails it fails with `WebFetchFailed{timed_out, attempts}`.
+- W3. Captcha: with `fetch.solve_captcha` and a stored provider key, a captcha is solved through the provider as `on-demand`, then the status is read again. There is no human fallback. Budgets of §9 apply (`blocked: captcha_budget`).
+- W4. Proxy: `fetch.proxy` is `auto` (a random healthy proxy, else direct), `off`, or a proxy or pool id; the `proxy` argument overrides it. The result names the proxy as `host:port` only.
+- W5. Paging: a result is cut at `fetch.page_kb` on a line boundary and carries `next_cursor`. Passing it back as `cursor` returns the next page from a short-lived in-memory cache (`fetch.cache_ttl_s`) without launching a browser; an expired cursor is `InvalidArgument{cursor}`. The whole text is capped at `fetch.max_text_kb`.
+- W6. PDFs: a URL that serves a PDF returns its extracted text (`content_type: pdf`), limited by the `fetch` Profile's `download_max_mb` (20). The downloaded file is deleted after the attempt.
+- W7. `keep: true` (single `web_fetch` only) leaves the Instance and its one Tab open and returns `instance_id` and `tab_id`, so the agent can continue with Tab tools. A kept Tab follows the normal idle flow of §7.3: no special lifetime, and read-only tools do not count as activity.
+- W8. `web_fetch_many` takes up to 10 URLs with bounded parallelism (`concurrency`, default 3, max 4) and returns one item per URL in order, each `ok` or `error`.
+- W9. `web_search` runs the same chain on the results page of Google, DuckDuckGo or Brave (`engine`, default `search.engine`) and returns organic results (title, url, snippet), at most `limit` (default `search.limit`). It never keeps the Tab and never uses the cache.
+- W10. Output: REST and `--json` return JSON. MCP and the CLI print YAML (page text as a block scalar, every string JSON-quoted); the CLI strips control sequences.
 
 ## 9. Captcha
 
@@ -438,6 +470,7 @@ MCP tools are grouped into toolsets: `browser` (Tab tools and `tab.*`, one-shot 
 | Unused Builds and extensions | deleted after N days unreferenced | 30 days |
 | Events and captcha solve log | deleted by age | 30 days |
 | Finished Instances (with their Tabs), released Leases, ended Clients | deleted by age at daemon start | 30 days |
+| MCP call log | deleted by age; oldest rows beyond the row cap deleted first | 7 days (`retention.mcp_calls_days`), 100 000 rows (`mcp.log_max_rows`) |
 | Profile backups | number of copies kept | per Profile schedule |
 
 A sweep runs hourly and on demand ("Clean now"), with a preview of what would be deleted.
@@ -494,7 +527,7 @@ Envelope: `{seq, ts, kind, subject:{type,id}, actor_client_id, data}`; `actor_cl
 | `tab.crashed` | `{tab_id, instance_id}` |
 | `tab.reaping_warning` | `{tab_id, grace_ends_at}` |
 | `tab.awaiting_human` | `{tab_id, reason: captcha|dialog|login, deadline}` |
-| `tab.navigated` (T) | `{tab_id, url, title}` |
+| `tab.navigated` | `{tab_id, url, title}` |
 | `client.created` / `client.ended` | `{client_id, kind, label}` / `{client_id, reason}` |
 | `lease.acquired` / `lease.released` / `lease.transferred` | `{lease_id, client_id, instance_id, tab_id?, exclusive}` / `+reason` / `{lease_id, from_client, to_client}` |
 | `admission.decided` | `{instance_id, outcome: admitted|queued|rejected|evicted, inputs:{free_ram_mb, reserved_mb, load_per_core, counts}}` |
@@ -516,7 +549,7 @@ Credential secrets never appear in `data` (C3). Acceptance test: grep every even
 
 ## 13. Security
 
-- No authentication and no Host or Origin checks ([ADR 0002](../adr/0002-no-auth-no-request-origin-checks.md)), except `WS /v1/extension-relay`, which accepts only `chrome-extension://` and `moz-extension://` Origins (403 otherwise) so a web page cannot pose as the companion. Binds 127.0.0.1:9898 by default; address and port are configurable.
+- One operator key guards the TCP listener ([ADR 0007](../adr/0007-operator-key.md), [operator auth spec](2026-11-20-operator-auth.md)). With `$XDG_CONFIG_HOME/brr/operator.key` present, every TCP request needs `Authorization: Bearer <operator key>`, the web UI's `brr_session` cookie (from `POST /auth/login`; cookie writes and WebSocket upgrades must carry the daemon's own `Origin`), or an OAuth access token on `/mcp`, `/mcp/*` and `GET /v1/a/{id}`; otherwise 401 (302 to `/login` for HTML pages). OAuth (DCR, PKCE S256, `resource` = `<server.public_url>/mcp`) is served only when `server.public_url` is https or this machine. `WS /v1/extension-relay` takes only `chrome-extension://<server.extension_id>` over a keyed TCP listener, and any extension Origin otherwise. The unix socket needs no credential. Without the key file nothing is checked ([ADR 0002](../adr/0002-no-auth-no-request-origin-checks.md)); with `server.public_url` set and no key the daemon refuses to start. OAuth grants are listed and revoked with `oauth_grant.list` and `oauth_grant.revoke`. Binds 127.0.0.1:9898 by default; address and port are configurable.
 - Credentials are encrypted at rest and never returned through any surface (§5).
 - Profile backup archives are encrypted with a passphrase (age).
 - API file paths are confined to the data root.
@@ -550,6 +583,7 @@ Typed errors are shared by all surfaces. Each maps to an HTTP status, an MCP `is
 | `CaptchaFailed` | 422 | 20 | |
 | `StorageUnavailable` | 503 | 21 | backend error |
 | `Timeout` | 504 | 22 | |
+| `Unauthorized` | 401 | 25 | no valid operator key, session cookie or OAuth token on a keyed TCP listener (§13) |
 | `Internal` | 500 | 1 | |
 | CLI only: daemon unreachable | — | 69 | |
 
@@ -643,6 +677,16 @@ Keys are `config.toml` paths unless noted.
 | `mcp.default_toolsets` | all toolsets (§8.5); at least one |
 | `oneshot.profile` | `oneshot` (built-in Ephemeral, from `chromium-headless`) |
 | `oneshot.pool_size` / `oneshot.linger_s` | 0 / 60 |
+| `fetch.profile` | `fetch` (built-in Ephemeral, from `fingerprint-chromium-headless`) |
+| `fetch.engines` | `[fingerprint_chromium, camoufox, system]`; at least one |
+| `fetch.proxy` | `auto` (`off`, or a proxy or pool id) |
+| `fetch.solve_captcha` | true |
+| `fetch.timeout_s` / `fetch.attempt_timeout_s` / `fetch.challenge_wait_s` | 180 (5–600) / 90 (5–600) / 10 (0–60) |
+| `fetch.page_kb` / `fetch.max_text_kb` / `fetch.cache_ttl_s` | 256 (16–4096) / 2048 (`page_kb`–16384) / 600 (0–86400) |
+| `search.engine` / `search.limit` | `duckduckgo` / 10 (1–30) |
+| `mcp.disabled_tools` | none (MCP tool names; MCP only, REST and CLI unaffected) |
+| `mcp.log_calls` / `mcp.log_max_kb` / `mcp.log_max_rows` | true / 64 (1–1024) / 100 000 (1 000–10 000 000) |
+| `retention.mcp_calls_days` | 7 (1–365) |
 | `results.inline_max_mb` | 5 |
 | `artifacts.url_ttl_s` | 3600 (S3/R2 presign, capped at 7 days and by remaining retention) |
 | T2 `screen` / `scale` | `1280x720` / 1 |

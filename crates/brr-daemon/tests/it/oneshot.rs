@@ -14,7 +14,7 @@ use brr_store::{build, profile};
 use serde_json::{Value, json};
 use tokio::time;
 
-use common::{KillOnDrop, chrome_app, ctx, listen, row, wait_for};
+use common::{KillOnDrop, chrome_app, ctx, listen, row, rpc, wait_for};
 
 const PAGE: &str = "data:text/html,<body style=\"background:#fff\">hi</body>";
 const LINKS_PAGE: &str =
@@ -26,6 +26,8 @@ const PNG_MAGIC: &[u8] = b"\x89PNG";
 const PDF_BASE64_PREFIX: &str = "JVBERi0";
 const HOLD_MS: u64 = 1500;
 const SETTLE: Duration = Duration::from_secs(5);
+const SCRIPTED_HEIGHT: u32 = 700;
+const SCRIPTED_PAGE: &str = "<style>body{margin:0}#a{height:50px;background:#c00}</style><div id=\"a\"></div><script>document.getElementById('a').style.height='700px'</script>";
 
 async fn call(
     app: &Arc<App>,
@@ -136,6 +138,82 @@ async fn raw_endpoints() {
             .starts_with("text/markdown")
     );
     assert!(markdown.text().await.unwrap().starts_with("# "));
+
+    app.shutdown().await;
+    drop(browsers);
+}
+
+#[tokio::test]
+async fn posted_html_is_rendered_as_a_page() {
+    let Some((_dir, app, build_id)) = chrome_app(&[]).await else {
+        return;
+    };
+    grant(&app, build_id, vec![Capability::Pdf]).await;
+    let browsers = KillOnDrop::new(&app, Vec::new());
+    let addr = listen(&app).await;
+    let client = reqwest::Client::new();
+
+    let shot = client
+        .post(format!("http://{addr}/v1/screenshot"))
+        .query(&[("full_page", "true"), ("screen", "400x300")])
+        .header("Content-Type", "text/html; charset=utf-8")
+        .body(SCRIPTED_PAGE)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(shot.status(), 200);
+    assert_eq!(shot.headers()["content-type"], "image/png");
+    let png = shot.bytes().await.unwrap();
+    assert!(png.starts_with(PNG_MAGIC));
+    let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
+    assert_eq!(height, SCRIPTED_HEIGHT);
+
+    let pdf = client
+        .post(format!("http://{addr}/v1/pdf"))
+        .json(&json!({"html": "<h1>Invoice</h1>", "css": "h1{color:red}", "paper": "a4"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(pdf.status(), 200);
+    assert_eq!(pdf.headers()["content-type"], "application/pdf");
+    assert!(pdf.bytes().await.unwrap().starts_with(b"%PDF"));
+
+    let both = client
+        .post(format!("http://{addr}/v1/screenshot"))
+        .json(&json!({"html": "<p>x</p>", "url": PAGE}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(both.status(), 400);
+    let body: Value = both.json().await.unwrap();
+    assert_eq!(body["details"]["field"], "html");
+
+    app.shutdown().await;
+    drop(browsers);
+}
+
+#[tokio::test]
+async fn mcp_screenshot_of_html_returns_an_image_block() {
+    let Some((_dir, app, _build)) = chrome_app(&[]).await else {
+        return;
+    };
+    let browsers = KillOnDrop::new(&app, Vec::new());
+    let addr = listen(&app).await;
+
+    let body = rpc(
+        addr,
+        "",
+        "tools/call",
+        json!({"name": "oneshot_screenshot", "arguments": {"html": SCRIPTED_PAGE}}),
+    )
+    .await;
+    let result = &body["result"];
+
+    assert_eq!(result["content"][0]["type"], "image");
+    assert_eq!(result["content"][0]["mimeType"], "image/png");
+    assert!(result["content"][0]["data"].as_str().unwrap().len() > 100);
+    assert!(result["structuredContent"]["mime"] == "image/png");
+    assert!(result["structuredContent"].get("inline_base64").is_none());
 
     app.shutdown().await;
     drop(browsers);

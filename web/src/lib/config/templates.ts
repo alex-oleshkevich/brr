@@ -8,6 +8,7 @@ const BUILTIN_TITLES: Record<string, string> = {
   'chromium-visible': 'Chrome — visible window on this computer',
   'camoufox-stealth': 'Firefox stealth (Camoufox) — off-screen display',
   'camoufox-headless': 'Firefox stealth (Camoufox) — headless',
+  'fingerprint-chromium-headless': 'Chrome with a changing fingerprint — headless (used for web fetch)',
 };
 
 export const RECOMMENDED_TEMPLATE = 'chromium-headless';

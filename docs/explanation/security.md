@@ -1,29 +1,37 @@
 # Security model
 
-## No authentication
+## The operator key
 
-brr has no login, no API tokens and no user accounts. The web UI, REST, MCP and the browser endpoints all answer anyone who can connect, and the daemon does not check `Host` or `Origin` headers. This is a deliberate choice, recorded in [ADR 0002](../adr/0002-no-auth-no-request-origin-checks.md).
+Without an operator key, brr has no login: the web UI, REST, MCP and the browser endpoints answer anyone who can connect, and the daemon does not check `Host` or `Origin` headers ([ADR 0002](../adr/0002-no-auth-no-request-origin-checks.md)). That is the default for a daemon on your own machine, reached on localhost or over its unix socket.
 
-brr is built to run on your own machine for your own agents and scripts, which reach it on localhost or over its unix socket. The boundary is the network: keep the daemon where only you can reach it.
-
-What this means:
+What that means:
 
 - Anything that can reach the port controls brr. It can launch browsers, run JavaScript in your logged-in profiles and make brr log in with your stored credentials.
-- Because the daemon does not check `Origin`, a web page open in your everyday browser can send requests to `http://127.0.0.1:9898`.
+- A web page open in your everyday browser can send requests to `http://127.0.0.1:9898`.
 - The local forwarder that adds proxy credentials listens on a loopback port, so any local user or process can send traffic through your configured proxies. A machine shared with users you do not trust is outside brr's model.
 
-One route is the exception. The companion extension's relay (`/v1/extension-relay`) only accepts connections whose `Origin` is a browser extension. Without that check, a web page could pose as the extension and receive an agent's browser traffic.
+To reach brr from anywhere else, give it an operator key ([ADR 0007](../adr/0007-operator-key.md)):
+
+```sh
+# ~/.config/brr/operator.key
+head -c 32 /dev/urandom | basenc --base64url | tr -d = > ~/.config/brr/operator.key
+chmod 600 ~/.config/brr/operator.key
+```
+
+and restart the daemon. Every TCP request then needs `Authorization: Bearer <operator key>`, the web UI's sign-in cookie, or an OAuth token an MCP client got after you approved it; the unix socket still needs nothing. Set `server.public_url` (for example `https://brr.example.com`) to the address clients use: brr serves OAuth only when it is https or this machine, and refuses to start with a public URL but no key. Changing the key signs every browser out and revokes every OAuth grant. Settings › Agents lists and revokes grants.
+
+The companion extension's relay (`/v1/extension-relay`) accepts only an extension `Origin`, so a web page cannot pose as the extension and receive an agent's browser traffic. With an operator key it accepts only `chrome-extension://<server.extension_id>` over TCP.
 
 ## Keeping it safe
 
-Keep `server.bind` at its default `127.0.0.1:9898`. Do not bind `0.0.0.0` on a machine that others can reach.
+Without an operator key, keep `server.bind` at its default `127.0.0.1:9898`. Do not bind `0.0.0.0` on a machine that others can reach.
 
 To use brr from another machine, choose one of these:
 
+- An operator key and `server.public_url`, behind a TLS-terminating reverse proxy that passes WebSocket and server-sent event connections through.
 - An SSH tunnel: `ssh -L 9898:127.0.0.1:9898 your-server`, then use `http://127.0.0.1:9898` locally.
-- A reverse proxy that does authentication (for example single sign-on or basic auth) in front of a daemon bound to 127.0.0.1. The proxy must pass WebSocket and server-sent event connections through for the web UI's live view and updates.
 
-In Docker, publish the port to loopback only (`-p 127.0.0.1:9898:9898`); see [deploy/README.md](../../deploy/README.md).
+In Docker, publish the port to loopback only (`-p 127.0.0.1:9898:9898`) unless the daemon has an operator key; see [deploy/README.md](../../deploy/README.md).
 
 ## Secrets
 

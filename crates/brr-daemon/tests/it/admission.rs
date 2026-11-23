@@ -245,6 +245,7 @@ async fn stop_cancels_queued() {
         priority: DEFAULT_PRIORITY,
         admission: AdmissionMode::Queue,
         force: false,
+        on_created: None,
     };
 
     let (running, _) = app.instances.launch(&app, launch(&profile)).await.unwrap();
@@ -299,6 +300,7 @@ async fn evict_mode_reaps_an_idle_instance() {
         priority: DEFAULT_PRIORITY,
         admission,
         force: false,
+        on_created: None,
     };
 
     let (old_instance, _) = app
@@ -365,6 +367,7 @@ async fn evict_right_after_the_idle_event_succeeds() {
                 priority: DEFAULT_PRIORITY,
                 admission: AdmissionMode::Queue,
                 force: false,
+                on_created: None,
             },
         )
         .await
@@ -391,6 +394,7 @@ async fn evict_right_after_the_idle_event_succeeds() {
                 priority: DEFAULT_PRIORITY,
                 admission: AdmissionMode::Evict,
                 force: false,
+                on_created: None,
             },
         ),
     )
@@ -425,6 +429,7 @@ async fn tab_cap_and_rss() {
                 priority: DEFAULT_PRIORITY,
                 admission: AdmissionMode::Queue,
                 force: false,
+                on_created: None,
             },
         )
         .await
@@ -472,6 +477,7 @@ async fn concurrent_evictions_pick_different_victims() {
         priority: DEFAULT_PRIORITY,
         admission,
         force: false,
+        on_created: None,
     };
 
     let mut old = Vec::new();
@@ -586,5 +592,6 @@ fn plain_launch(profile: brr_core::Profile) -> LaunchRequest {
         priority: DEFAULT_PRIORITY,
         admission: AdmissionMode::Queue,
         force: false,
+        on_created: None,
     }
 }

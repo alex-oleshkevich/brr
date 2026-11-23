@@ -143,6 +143,7 @@
     <td class="truncate" title={cred.site}>
       {cred.site}
       {#if cred.source === 'bitwarden'}<Badge>Bitwarden</Badge>{/if}
+      {#if cred.passkeys.length > 0}<Badge>Passkey · {[...new Set(cred.passkeys.map((p) => p.rp_id))].join(', ')}</Badge>{/if}
     </td>
     <td class="truncate">{cred.username}</td>
     <td>

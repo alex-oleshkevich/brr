@@ -370,30 +370,49 @@ fn launch(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
     async move {
         let input: LaunchInput = parse(input)?;
         input.url.as_deref().map(page_url).transpose()?;
-        let defaults = ctx.app.settings().admission.clone();
-        let priority = input.priority.unwrap_or(defaults.priority);
-        if priority > MAX_PRIORITY {
+        if input.priority.is_some_and(|p| p > MAX_PRIORITY) {
             return Err(invalid("priority", &format!("must be between 0 and {MAX_PRIORITY}")));
         }
 
         let profile_ref = input.profile;
-        let profile = ctx
+        let (profile, last_tabs) = ctx
             .app
             .store
-            .run(move |c| profile::find(c, &profile_ref))
+            .run(move |c| {
+                let profile = profile::find(c, &profile_ref)?;
+                let last_tabs = profile::last_tabs(c, &profile.id)?;
+
+                Ok((profile, last_tabs))
+            })
             .await?;
+        let defaults = ctx.app.settings().admission.clone();
+        let priority = input
+            .priority
+            .or(profile.settings.priority)
+            .unwrap_or(defaults.priority);
+
+        let exclusive = input.exclusive.unwrap_or(profile.settings.exclusive);
+        let mut urls = match input.url {
+            Some(url) => vec![url],
+            None if profile.settings.restore_tabs && !last_tabs.is_empty() => last_tabs,
+            None => profile.settings.start_url.clone().into_iter().collect(),
+        };
+        let first_url = (!urls.is_empty()).then(|| urls.remove(0));
         let request = LaunchRequest {
-            profile,
             display: input.display,
             priority,
-            admission: input.admission.unwrap_or(defaults.default),
+            admission: input
+                .admission
+                .or(profile.settings.admission)
+                .unwrap_or(defaults.default),
             force: input.force.unwrap_or(false),
+            on_created: None,
+            profile,
         };
 
         let (launched, first_tab) = ctx.app.instances.launch(&ctx.app, request).await?;
-        let exclusive = input.exclusive.unwrap_or(false);
         let (lease, instance_lease) =
-            match settle_launch(&ctx, &launched, &first_tab, exclusive, input.url).await {
+            match settle_launch(&ctx, &launched, &first_tab, exclusive, first_url).await {
                 Ok(leases) => leases,
                 Err(error) => {
                     let stopped = ctx
@@ -408,6 +427,11 @@ fn launch(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
                     return Err(error);
                 }
             };
+        for url in urls {
+            if let Err(error) = ctx.app.instances.open_tab(&launched.id, Some(url)).await {
+                tracing::warn!(instance_id = %launched.id, %error, "restored tab not opened");
+            }
+        }
 
         output(&LaunchOutput {
             instance: instance_view(&ctx.app, launched).await?,

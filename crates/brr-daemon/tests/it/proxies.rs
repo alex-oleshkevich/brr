@@ -493,6 +493,7 @@ async fn launch_through_upstream() {
                 priority: 0,
                 admission: AdmissionMode::Queue,
                 force: false,
+                on_created: None,
             },
         )
         .await
@@ -607,6 +608,7 @@ async fn crash_with_auto_restart_keeps_the_forwarder() {
                 priority: 0,
                 admission: AdmissionMode::Queue,
                 force: false,
+                on_created: None,
             },
         )
         .await

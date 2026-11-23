@@ -61,8 +61,13 @@ pub fn list(groups: &[Group]) -> io::Result<()> {
     write_stdout(&render_list(groups, io::stdout().is_terminal()))
 }
 
+// Control sequences stripped, newlines and indentation kept, no length cap.
+pub fn layout(text: &str) -> String {
+    sanitize(text, NO_LIMIT, true)
+}
+
 pub fn data(text: &str) -> io::Result<()> {
-    let text = sanitize(text, NO_LIMIT, true);
+    let text = layout(text);
     let newline = if text.ends_with('\n') { "" } else { "\n" };
 
     write_stdout(&format!("{text}{newline}"))

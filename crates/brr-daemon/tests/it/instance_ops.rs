@@ -2,7 +2,7 @@
 
 use crate::common;
 
-use std::sync::Arc;
+use std::{fs, sync::Arc};
 
 use brr_core::{
     BuildChoice, BuildId, ClientEndReason, ClientKind, Display, Error, Instance, InstanceId,
@@ -12,7 +12,9 @@ use brr_daemon::{App, CallClient, ops};
 use brr_store::{event, instance, profile, tab};
 use serde_json::{Value, json};
 
-use common::{KillOnDrop, boot, chrome, ctx, instance_row, register_build, scratch_app, tab_row};
+use common::{
+    KillOnDrop, boot, chrome, ctx, instance_row, register_build, scratch_app, tab_row, wait_for,
+};
 
 const PAGE_A: &str = "data:text/html,a";
 const PAGE_B: &str = "data:text/html,b";
@@ -465,4 +467,154 @@ async fn tab_list_checks_the_instance() {
     .await
     .unwrap();
     assert!(listed["tabs"].as_array().unwrap().is_empty());
+}
+
+async fn add_persistent_profile(
+    app: &Arc<App>,
+    build_id: BuildId,
+    settings: ProfileSettings,
+) -> Profile {
+    let id = ProfileId::new();
+    let now = now_ms();
+    let created = Profile {
+        id,
+        name: "restoring".to_owned(),
+        kind: ProfileKind::Persistent,
+        template_id: None,
+        template_name: None,
+        settings: ProfileSettings {
+            build: BuildChoice::BuildId(build_id),
+            display: Display::Headless,
+            ..settings
+        },
+        pinned: false,
+        notes: String::new(),
+        tags: Vec::new(),
+        data_dir: Some(app.paths.profiles_dir().join(id.to_string())),
+        disk_quota_bytes: None,
+        backup_schedule: None,
+        backup_keep: 0,
+        created_at: now,
+        updated_at: now,
+        capabilities: Vec::new(),
+        login_status: None,
+        builtin: false,
+    };
+    let row = created.clone();
+    app.store
+        .run(move |c| profile::insert(c, &row))
+        .await
+        .unwrap();
+
+    created
+}
+
+async fn open_urls(app: &Arc<App>, instance_id: InstanceId) -> Vec<String> {
+    app.instances
+        .view(&instance_id)
+        .map(|view| view.tabs.into_iter().map(|tab| tab.url).collect())
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn launch_restores_the_tabs_of_the_last_run() {
+    let Some(chrome) = chrome() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::start(boot(dir.path(), &[])).await.unwrap();
+    let build_id = register_build(&app, &chrome).await;
+    let browsers = KillOnDrop::new(&app, Vec::new());
+    let profile = add_persistent_profile(&app, build_id, ProfileSettings::default()).await;
+    let client = rest_client(&app, "a").await;
+    let pages: Vec<String> = ["one", "two"]
+        .iter()
+        .map(|name| {
+            let path = dir.path().join(format!("{name}.html"));
+            fs::write(&path, name).unwrap();
+
+            format!("file://{}", path.display())
+        })
+        .collect();
+
+    let first = launch(
+        &browsers,
+        &app,
+        &client,
+        json!({"profile": profile.name, "url": pages[0]}),
+    )
+    .await;
+    let first_id: InstanceId = field(&first["instance"], "id");
+    call(
+        &app,
+        &client,
+        "tab.open",
+        json!({"instance_id": first_id, "url": pages[1]}),
+    )
+    .await
+    .unwrap();
+    wait_for("both pages", async || {
+        open_urls(&app, first_id).await == pages
+    })
+    .await;
+    call(
+        &app,
+        &client,
+        "instance.stop",
+        json!({"instance_id": first_id}),
+    )
+    .await
+    .unwrap();
+
+    let second = launch(&browsers, &app, &client, json!({"profile": profile.name})).await;
+    let second_id: InstanceId = field(&second["instance"], "id");
+    wait_for("the pages back", async || {
+        open_urls(&app, second_id).await == pages
+    })
+    .await;
+    call(
+        &app,
+        &client,
+        "instance.stop",
+        json!({"instance_id": second_id}),
+    )
+    .await
+    .unwrap();
+    drop(browsers);
+}
+
+#[tokio::test]
+async fn launch_without_restore_opens_the_start_page() {
+    let Some(chrome) = chrome() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::start(boot(dir.path(), &[])).await.unwrap();
+    let build_id = register_build(&app, &chrome).await;
+    let browsers = KillOnDrop::new(&app, Vec::new());
+    let page = dir.path().join("start.html");
+    fs::write(&page, "start").unwrap();
+    let start = format!("file://{}", page.display());
+    let profile = add_persistent_profile(
+        &app,
+        build_id,
+        ProfileSettings {
+            start_url: Some(start.clone()),
+            restore_tabs: false,
+            ..ProfileSettings::default()
+        },
+    )
+    .await;
+    let id = profile.id;
+    let urls = vec!["file:///tmp/ignored".to_owned()];
+    app.store
+        .run(move |c| profile::set_last_tabs(c, &id, &urls))
+        .await
+        .unwrap();
+    let client = rest_client(&app, "a").await;
+
+    let launched = launch(&browsers, &app, &client, json!({"profile": profile.name})).await;
+    let instance_id: InstanceId = field(&launched["instance"], "id");
+
+    wait_for("the start page", async || {
+        open_urls(&app, instance_id).await == [start.clone()]
+    })
+    .await;
+    drop(browsers);
 }

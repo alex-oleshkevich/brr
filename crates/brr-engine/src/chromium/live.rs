@@ -31,6 +31,7 @@ impl Chromium {
             console_buffer: tab.console_buffer,
             network_buffer: tab.network_buffer,
             profile_view: EmulateOptions::default(),
+            passkeys: Vec::new(),
             content_defaults: Mutex::default(),
             tabs: Mutex::default(),
             routes: Mutex::default(),

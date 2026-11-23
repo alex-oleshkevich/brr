@@ -12,3 +12,4 @@
 extension/dist/
 /web/test-results/
 /dist/
+/.envrc

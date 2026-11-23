@@ -22,6 +22,7 @@ pub mod instances;
 pub mod leases;
 pub mod login;
 pub mod login_checks;
+pub mod mcp_log;
 pub mod oneshot;
 pub mod profiles;
 pub mod proxies;
@@ -34,6 +35,7 @@ pub mod screencast;
 pub mod secrets;
 pub mod storage;
 pub mod supervisor;
+pub mod web;
 
 // A check interval of 0 would spin.
 pub(crate) const MIN_CHECK_S: u64 = 1;

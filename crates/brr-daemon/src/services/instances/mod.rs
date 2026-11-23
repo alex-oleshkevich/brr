@@ -1,6 +1,7 @@
 pub(crate) mod idle;
 mod owner;
 pub(crate) mod promote;
+mod restore;
 
 use std::{
     cmp::Ordering,
@@ -18,11 +19,11 @@ use std::{
 
 use brr_cdp::{CONNECTION_CLOSED, Downstream, Outbound};
 use brr_core::{
-    AdmissionMode, Build, BuildId, BuildSource, ConflictReason, Cookie, Display, EndReason, Engine,
-    Error, EventData, Host, HumanReason, IdleOverrides, Instance, InstanceExtension, InstanceId,
-    InstanceKind, InstanceState, InstanceTrigger, Profile, ProfileId, ProfileKind, ProfileSettings,
-    ProxyId, SandboxMode, Tab, TabCloseReason, TabId, TabState, WaitUntil, compare_versions,
-    now_ms,
+    AdmissionMode, Build, BuildId, BuildSource, Capability, ConflictReason, Cookie, Display,
+    EndReason, Engine, Error, EventData, Host, HumanReason, IdleOverrides, Instance,
+    InstanceExtension, InstanceId, InstanceKind, InstanceState, InstanceTrigger, Profile,
+    ProfileId, ProfileKind, ProfileSettings, ProxyId, SandboxMode, Tab, TabCloseReason, TabId,
+    TabState, WaitUntil, compare_versions, now_ms,
 };
 use brr_engine::{
     AttachSpec, BROWSER_CLOSED, CamoufoxSpec, Connection, ContextId, Driver, LaunchSpec, Navigated,
@@ -36,7 +37,7 @@ use tokio::{
     sync::{broadcast, mpsc, oneshot, watch},
     time,
 };
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::{
     app::App,
@@ -44,7 +45,7 @@ use crate::{
     services::{
         STATE_CHANGED,
         admission::{AdmitRequest, Cancel, cancelled},
-        camoufox,
+        bitwarden, camoufox,
         events::{self, Published},
         extensions, leases,
         profiles::resolve_build,
@@ -96,6 +97,8 @@ pub struct LaunchRequest {
     pub priority: u8,
     pub admission: AdmissionMode,
     pub force: bool,
+    // Sent once the Instance row exists, before Admission waits.
+    pub on_created: Option<oneshot::Sender<InstanceId>>,
 }
 
 pub enum AttachSource {
@@ -176,6 +179,8 @@ impl Instances {
         app: &Arc<App>,
         req: LaunchRequest,
     ) -> Result<(Instance, Tab), Error> {
+        let on_created = req.on_created;
+
         // Registered before the gate is read: shutdown either sees this launch or it sees the gate.
         let instance_id = InstanceId::new();
         let (_launching, mut cancel) = self.begin_launch(instance_id);
@@ -274,6 +279,10 @@ impl Instances {
                 tx.commit().map_err(internal)
             })
             .await?;
+        if let Some(created) = on_created {
+            let _ = created.send(instance_id);
+        }
+
         app.events
             .publish(EventData::InstanceStateChanged {
                 instance_id,
@@ -357,6 +366,15 @@ impl Instances {
             return Err(cancelled_launch());
         }
 
+        // The source's table, not the stored row: a build installed before passkeys were
+        // supported would never get them.
+        let passkeys = if brr_builds::capabilities(build.source).contains(&Capability::Passkeys) {
+            bitwarden::passkeys(app, profile.id).await
+        } else {
+            debug!(%instance_id, "passkeys skipped: the build cannot use them");
+            Vec::new()
+        };
+
         let spec = LaunchSpec {
             instance_id,
             engine: build.engine,
@@ -374,6 +392,8 @@ impl Instances {
             network_buffer: app.settings().tab.network_buffer,
             camoufox: camoufox_spec,
             sandbox: sandbox_spec,
+            fingerprint_seed: fingerprint_seed(build.source),
+            passkeys,
         };
 
         // Computed before the process exists: the list wait must not sit between spawning the
@@ -1301,6 +1321,14 @@ async fn matching_build(app: &Arc<App>, browser_version: &str) -> Option<BuildId
         .map(|build| build.id)
 }
 
+fn fingerprint_seed(source: BuildSource) -> Option<u32> {
+    if source == BuildSource::FingerprintChromium {
+        Some(rand::random::<u32>())
+    } else {
+        None
+    }
+}
+
 // The owner is shared with launched browsers; for a Live one nothing is launched, so only the
 // fields it reads are real.
 fn live_spec(app: &Arc<App>, instance_id: InstanceId) -> LaunchSpec {
@@ -1321,6 +1349,8 @@ fn live_spec(app: &Arc<App>, instance_id: InstanceId) -> LaunchSpec {
         network_buffer: app.settings().tab.network_buffer,
         camoufox: None,
         sandbox: None,
+        fingerprint_seed: None,
+        passkeys: Vec::new(),
     }
 }
 

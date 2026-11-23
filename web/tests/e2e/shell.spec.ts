@@ -10,7 +10,7 @@ test('navigation has the eight items in two groups, and Settings opens the dialo
   await ready(page);
 
   const nav = page.getByRole('navigation', { name: 'Main' });
-  const items = ['Overview', 'Browsers', 'History', 'Profiles', 'Templates', 'Extensions', 'Logins', 'Browser versions'];
+  const items = ['Overview', 'Running', 'History', 'Profiles', 'Templates', 'Extensions', 'Logins', 'Browser versions'];
   await expect(nav.getByRole('link')).toHaveText(items);
   for (const old of ['Dashboard', 'Instances', 'Events', 'Activity', 'Files', 'Connect an agent', 'Builds', 'Credentials', 'Limits', 'Proxies', 'Captcha', 'Capacity', 'Storage', 'Settings']) {
     await expect(nav.getByRole('link', { name: old, exact: true })).toHaveCount(0);
@@ -72,8 +72,8 @@ test('a tab that needs a human raises the bar, the title and an amber bell, and 
   await expect(bar).toContainText('left');
   await expect(bar.getByRole('link', { name: 'Step in' })).toHaveAttribute('href', new RegExp(`/browsers/${instanceId}\\?tab=${tabId}`));
   await expect.poll(() => page.title()).toContain(NEEDS_YOU_TITLE);
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Browsers', exact: true }).click();
-  await expect.poll(() => page.title()).toBe(`${NEEDS_YOU_TITLE}Browsers · brr`);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Running', exact: true }).click();
+  await expect.poll(() => page.title()).toBe(`${NEEDS_YOU_TITLE}Running · brr`);
 
   await page.getByRole('button', { name: /^Notifications, \d+ unread/ }).click();
   await expect(page.getByRole('dialog', { name: 'Notifications' }).getByText(`${AGENT_LABEL} needs you to log in on`)).toBeVisible();
@@ -86,7 +86,7 @@ test('a tab that needs a human raises the bar, the title and an amber bell, and 
   await waiting;
 
   await expect(bar).toBeHidden();
-  await expect.poll(() => page.title()).toBe('Browsers · brr');
+  await expect.poll(() => page.title()).toBe('Running · brr');
   await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Notifications', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Notifications' }).getByText('Resolved')).toBeVisible();

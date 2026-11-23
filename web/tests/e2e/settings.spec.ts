@@ -12,6 +12,7 @@ const SECTIONS = [
   { id: 'capacity', label: 'Capacity' },
   { id: 'storage', label: 'Storage' },
   { id: 'agents', label: 'Agents' },
+  { id: 'web', label: 'Web' },
   { id: 'updates', label: 'Updates' },
 ] as const;
 
@@ -164,6 +165,43 @@ test('Agents gives copyable config and a working test', async ({ page, pageError
   expect(pageErrors).toEqual([]);
 });
 
+test('MCP tools: a toolset that is off shows its tools unchecked and out of the count', async ({ page, pageErrors }) => {
+  const tool = (name: string, toolset: string) => ({ name, op: name, summary: `${name} summary`, toolset, enabled: true, read_only: true });
+  await page.route('**/v1/mcp/tools', (route) =>
+    route.fulfill({ json: { tools: [tool('navigate', 'browser'), tool('screenshot', 'browser'), tool('build_available', 'builds'), tool('system_doctor', 'system')] } }),
+  );
+  await page.route('**/v1/settings', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const body = await (await route.fetch()).json();
+    body.settings.mcp.default_toolsets = ['browser', 'system'];
+    body.settings.mcp.disabled_tools = ['stale_tool'];
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/?settings=agents');
+  await ready(page);
+
+  const dialog = settingsDialog(page);
+  await expect(dialog.getByText('Agents see 3 of 4 tools.')).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: 'build_available', exact: true })).not.toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'navigate', exact: true })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: /^builds/ })).toContainText('0/1');
+
+  await dialog.getByRole('checkbox', { name: 'Offer builds tools' }).check();
+  await expect(dialog.getByText('Agents see 4 of 4 tools.')).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: 'build_available', exact: true })).toBeChecked();
+
+  await dialog.getByRole('checkbox', { name: 'Offer builds tools' }).uncheck();
+  await expect(dialog.getByText('Agents see 3 of 4 tools.')).toBeVisible();
+
+  await dialog.getByRole('checkbox', { name: 'screenshot', exact: true }).uncheck();
+  await expect(dialog.getByRole('button', { name: /^browser/ })).toContainText('1/2');
+  await expect(dialog.getByRole('checkbox', { name: 'Offer browser tools' })).toHaveJSProperty('indeterminate', true);
+
+  await dialog.getByRole('checkbox', { name: 'build_available', exact: true }).check();
+  await expect(dialog.getByRole('button', { name: /^builds/ })).toContainText('1/1');
+  expect(pageErrors).toEqual([]);
+});
+
 type Home = { section: SectionId; backend?: 's3' | 'r2' };
 
 const home = (section: SectionId, backend?: Home['backend']): Home => ({ section, backend });
@@ -172,6 +210,8 @@ const HOMES: Record<string, Home> = {
   'ui.theme': home('general'),
   'server.bind': home('general'),
   'server.socket': home('general'),
+  'server.public_url': home('general'),
+  'server.extension_id': home('general'),
   'vault.key_source': home('general'),
 
   'proxy.health_interval_min': home('proxies'),
@@ -245,6 +285,24 @@ const HOMES: Record<string, Home> = {
   'client.mcp_http_idle_min': home('agents'),
   'client.rest_idle_min': home('agents'),
   'mcp.default_toolsets': home('agents'),
+  'mcp.disabled_tools': home('agents'),
+  'mcp.log_calls': home('agents'),
+  'mcp.log_max_kb': home('agents'),
+  'mcp.log_max_rows': home('agents'),
+  'retention.mcp_calls_days': home('agents'),
+
+  'fetch.profile': home('web'),
+  'fetch.engines': home('web'),
+  'fetch.proxy': home('web'),
+  'fetch.solve_captcha': home('web'),
+  'fetch.timeout_s': home('web'),
+  'fetch.attempt_timeout_s': home('web'),
+  'fetch.challenge_wait_s': home('web'),
+  'fetch.page_kb': home('web'),
+  'fetch.max_text_kb': home('web'),
+  'fetch.cache_ttl_s': home('web'),
+  'search.engine': home('web'),
+  'search.limit': home('web'),
 
   'builds.check_at': home('updates'),
   'content.adblock_lists': home('updates'),

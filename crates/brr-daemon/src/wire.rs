@@ -8,6 +8,8 @@ use tokio::{fs::File, io::AsyncReadExt};
 pub const CLIENT_HEADER: &str = "Brr-Client";
 pub const CLIENT_KIND_HEADER: &str = "Brr-Client-Kind";
 pub const CLI_KIND: &str = "cli";
+pub const VIA_HEADER: &str = "brr-via";
+pub const VIA_MCP: &str = "mcp";
 pub const PASSPHRASE_HEADER: &str = "X-Brr-Passphrase";
 pub const ARCHIVE_MIME: &str = "application/octet-stream";
 pub const LAGGED: &str = "lagged";

@@ -40,6 +40,11 @@
     download_max_mb: 'Storage & retention',
     retention: 'Storage & retention',
     idle: 'Idle & pinning',
+    start_url: 'Startup',
+    restore_tabs: 'Startup',
+    priority: 'Startup',
+    admission: 'Startup',
+    exclusive: 'Startup',
   };
 
   function fieldLabel(field: string): string {

@@ -103,15 +103,16 @@ async fn json_body_is_capped() {
     );
 }
 
-#[test_case(BuildSource::Cft, true, false)]
-#[test_case(BuildSource::System, true, false)]
-#[test_case(BuildSource::HeadlessShell, false, false)]
-#[test_case(BuildSource::FingerprintChromium, true, true)]
-#[test_case(BuildSource::Camoufox, true, true)]
+#[test_case(BuildSource::Cft, true, false, true)]
+#[test_case(BuildSource::System, true, false, true)]
+#[test_case(BuildSource::HeadlessShell, false, false, true)]
+#[test_case(BuildSource::FingerprintChromium, true, true, true)]
+#[test_case(BuildSource::Camoufox, true, true, false)]
 fn capabilities_follow_the_table(
     source: BuildSource,
     unpacked_extensions: bool,
     fingerprint_config: bool,
+    passkeys: bool,
 ) {
     let caps = capabilities(source);
 
@@ -123,6 +124,7 @@ fn capabilities_follow_the_table(
         caps.contains(&Capability::FingerprintConfig),
         fingerprint_config
     );
+    assert_eq!(caps.contains(&Capability::Passkeys), passkeys);
 }
 
 #[test]

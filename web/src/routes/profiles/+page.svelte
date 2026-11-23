@@ -2,7 +2,7 @@
   import { goto } from '$app/navigation';
   import { api, unwrap } from '$lib/api/client';
   import { liveQuery } from '$lib/api/live.svelte';
-  import LaunchDialog from '$lib/instances/LaunchDialog.svelte';
+  import { launchProfile } from '$lib/instances/launch';
   import ImportProfileDialog from '$lib/profiles/ImportProfileDialog.svelte';
   import NewProfileDialog from '$lib/profiles/NewProfileDialog.svelte';
   import DeleteProfileDialog from '$lib/profiles/DeleteProfileDialog.svelte';
@@ -31,8 +31,6 @@
   let creating = $state(false);
   let importing = $state(false);
   let createFromTemplate = $state<string | undefined>(undefined);
-  let launchingFor = $state<string | null>(null);
-  let launching = $state(false);
   let showSystem = $state(false);
   let deleting = $state<Profile | null>(null);
   let deleteOpen = $state(false);
@@ -99,8 +97,7 @@
   }
 
   function launch(profile: Profile) {
-    launchingFor = profile.id;
-    launching = true;
+    launchProfile(profile, {});
   }
 
   function remove(profile: Profile) {
@@ -188,7 +185,6 @@
 <ImportProfileDialog bind:open={importing} />
 <DeleteProfileDialog bind:open={deleteOpen} profile={deleting} ondeleted={() => list.reload()} />
 {#if exporting}<ExportProfileDialog bind:open={exportOpen} profileId={exporting.id} profileName={exporting.name} />{/if}
-{#if launchingFor}<LaunchDialog bind:open={launching} profileId={launchingFor} />{/if}
 
 {#if duplicateOpen}
   <Dialog bind:open={duplicateOpen} title="Duplicate profile">

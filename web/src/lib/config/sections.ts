@@ -10,6 +10,7 @@ import Locale from './sections/Locale.svelte';
 import LocaleAdvanced from './sections/LocaleAdvanced.svelte';
 import Network from './sections/Network.svelte';
 import NetworkAdvanced from './sections/NetworkAdvanced.svelte';
+import Startup from './sections/Startup.svelte';
 import Storage from './sections/Storage.svelte';
 import Version from './sections/Version.svelte';
 
@@ -20,6 +21,7 @@ export const BASIC_SECTIONS: Section[] = [
   { id: 'display', title: 'Display', component: Display },
   { id: 'network', title: 'Proxy', component: Network },
   { id: 'locale', title: 'Language & time zone', component: Locale },
+  { id: 'startup', title: 'Startup', component: Startup },
   { id: 'extensions', title: 'Extensions', component: Extensions },
   { id: 'captcha', title: 'Captcha', component: Captcha },
   { id: 'content', title: 'Content', component: Content },

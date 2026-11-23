@@ -34,6 +34,7 @@ const CONSOLE_CALLED: &str = "Runtime.consoleAPICalled";
 const EXCEPTION_THROWN: &str = "Runtime.exceptionThrown";
 const LOG_ENTRY: &str = "Log.entryAdded";
 const MS_PER_SECOND: f64 = 1000.0;
+const DOCUMENT_TYPE: &str = "Document";
 // A frame without an origin (about:blank, data:) has no Web storage.
 const STORAGE_SCRIPT: &str = "(() => {
     if (location.origin === 'null') return null;
@@ -73,6 +74,13 @@ pub struct NetworkEntry {
     pub duration_ms: Option<u64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MainResponse {
+    pub url: String,
+    pub status: u16,
+    pub mime: String,
+}
+
 // Oldest entries are dropped once the cap is reached.
 struct Ring<T> {
     items: VecDeque<T>,
@@ -107,13 +115,16 @@ struct Logged {
 }
 
 // Requests in flight, by request id and the session that sent them, and since when there were
-// none; the console and network rings and the HAR recording live beside them.
+// none; the console and network rings, the HAR recording and the main frame's latest document
+// request (id and URL) with its response live beside them.
 pub(super) struct Network {
     in_flight: HashMap<String, SessionId>,
     idle_since: Option<Instant>,
     console: Ring<ConsoleMessage>,
     requests: Ring<Logged>,
     har: Option<Ring<HarEntry>>,
+    navigation: Option<(String, String)>,
+    main_response: Option<MainResponse>,
 }
 
 #[derive(Deserialize)]
@@ -126,6 +137,9 @@ struct RequestEvent {
     #[serde(rename = "type")]
     resource_type: Option<String>,
     redirect_response: Option<ResponsePayload>,
+    frame_id: Option<String>,
+    // Juggler gives each redirect hop its own request id and may leave its frame id out.
+    redirected_from: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -380,6 +394,8 @@ impl Network {
             console: Ring::new(console_buffer),
             requests: Ring::new(network_buffer),
             har: None,
+            navigation: None,
+            main_response: None,
         }
     }
 
@@ -403,11 +419,17 @@ impl Network {
     }
 
     // Params of an unexpected shape are ignored: a page cannot make the browser misreport.
-    pub(super) fn apply(&mut self, session_id: &SessionId, method: &str, params: &Value) {
+    pub(super) fn apply(
+        &mut self,
+        session_id: &SessionId,
+        method: &str,
+        params: &Value,
+        is_main: impl Fn(&str) -> bool,
+    ) {
         match method {
             REQUEST_STARTED => {
                 if let Ok(event) = RequestEvent::deserialize(params) {
-                    self.request_started(session_id, event);
+                    self.request_started(session_id, event, is_main);
                 }
             }
             RESPONSE_RECEIVED => {
@@ -450,7 +472,12 @@ impl Network {
         }
     }
 
-    fn request_started(&mut self, session_id: &SessionId, event: RequestEvent) {
+    fn request_started(
+        &mut self,
+        session_id: &SessionId,
+        event: RequestEvent,
+        is_main: impl Fn(&str) -> bool,
+    ) {
         self.in_flight
             .insert(event.request_id.clone(), session_id.clone());
         self.idle_since = None;
@@ -459,6 +486,16 @@ impl Network {
         let url = capped(&event.request.url, MAX_URL_CHARS);
         if let Some(redirect) = event.redirect_response {
             self.redirected(&event.request_id, &url, redirect, event.timestamp);
+        }
+
+        let navigation = event.resource_type.as_deref() == Some(DOCUMENT_TYPE)
+            && (event.frame_id.as_deref().is_some_and(is_main)
+                || event.redirected_from.is_some_and(|from| {
+                    self.navigation.as_ref().is_some_and(|(id, _)| *id == from)
+                }));
+        if navigation {
+            self.navigation = Some((event.request_id.clone(), url.clone()));
+            self.main_response = None;
         }
 
         if let Some(har) = &mut self.har {
@@ -545,6 +582,15 @@ impl Network {
 
     fn response_received(&mut self, event: ResponseEvent) {
         let response = event.response;
+        if let Some((request_id, url)) = &self.navigation
+            && *request_id == event.request_id
+        {
+            self.main_response = Some(MainResponse {
+                url: url.clone(),
+                status: response.status,
+                mime: response.mime_type.clone(),
+            });
+        }
         if let Some(logged) = self
             .requests
             .latest_mut(|l| l.entry.request_id == event.request_id)
@@ -995,6 +1041,13 @@ impl Page {
         }
 
         entries
+    }
+
+    pub fn main_response(&self) -> Option<MainResponse> {
+        let mut response = self.state.network().main_response.clone()?;
+        redact_in_place(&self.state, &mut response.url);
+
+        Some(response)
     }
 
     pub async fn set_request_rules(&self, rules: RequestRules) -> Result<(), Error> {

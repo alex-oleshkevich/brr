@@ -41,6 +41,19 @@ curl -s -X POST http://127.0.0.1:9898/v1/instances/<instance id>/stop \
 
 List routes take `?limit=` and `?cursor=`; the response has `next_cursor` when there is more.
 
+### One-shot captures
+
+`/v1/screenshot`, `/v1/pdf`, `/v1/mhtml`, `/v1/markdown`, `/v1/content` and `/v1/links` take either `url` or `html`, not both. Every other option works with both. `html` is a whole document, rendered as the page with a `data:` URL, so relative URLs in it do not resolve; add `<base href="https://example.com/">` to fix that. It is limited to 1 MiB (larger input is a 400 `InvalidArgument` on `html`); host bigger pages and pass `url`.
+
+Post the document as the body with `Content-Type: text/html` (parameters such as `charset` are ignored) and pass options in the query string, or put `html` in a JSON body:
+
+```sh
+curl -X POST 'http://127.0.0.1:9898/v1/screenshot?full_page=true&format=png' \
+  -H 'Content-Type: text/html' --data-binary @page.html -o shot.png
+curl -X POST http://127.0.0.1:9898/v1/pdf -H 'Content-Type: application/json' \
+  -d '{"html":"<h1>Invoice</h1>","css":"h1{color:red}","paper":"a4"}' -o out.pdf
+```
+
 ### Clients and the `Brr-Client` header
 
 A request without a `Brr-Client` header runs as a one-off client: any lease it takes ends with the request. To hold leases across requests, create a client and send its id on each request:

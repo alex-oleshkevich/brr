@@ -14,6 +14,12 @@ settings). Launching it starts an **Instance** (one running browser) with **Tabs
   starts the daemon if it is down.
 - **A one-off read** of a public page needs no Profile: `oneshot_markdown{url}`, or
   `brr shot markdown <url>`. Also `screenshot`, `pdf`, `content`, `links`.
+- **Search or read the web** with no Profile: `web_search{query}` for results (title, url, snippet),
+  `web_fetch{url}` for a page's main content as a clean YAML tree (PDFs return their text). Both
+  try several browsers and solve captchas for you. Prefer them to `oneshot_markdown` on sites that
+  block bots. A long page returns `next_cursor`: pass it back as `cursor` for the next part, with
+  no new browser. To keep working in the page (click, fill), call `web_fetch{url, keep: true}` and
+  use the returned `tab_id` with the tab tools. `web_fetch_many{urls}` takes up to 10 URLs.
 
 ## The loop
 
@@ -35,6 +41,7 @@ settings). Launching it starts an **Instance** (one running browser) with **Tabs
 | `chromium-visible` | Chrome with a window the user can watch. |
 | `camoufox-stealth` | Firefox-based browser that hides automation, on a virtual screen. Use it for sites that block bots. |
 | `camoufox-headless` | The stealth browser with no window. |
+| `fingerprint-chromium-headless` | Chrome with a fresh fingerprint on every launch, no window. Used by `web_fetch` and `web_search`. |
 
 ## Batching
 
@@ -79,6 +86,21 @@ Every error says what to do. The ones that change your plan:
 | `BuildMissing` | Install the browser: `build_install{source, channel}`, poll `build_get` until it is `installed`, then launch again. |
 | `CapExceeded` | The machine is full. Stop an Instance you no longer need, then launch again. |
 | `Conflict` with reason `profile_locked` | The Profile already runs. Find it with `instance_list` and open a Tab in it with `tab_open{instance_id}`, or use another Profile. |
+
+## Reaching a remote brr
+
+The local CLI and `brr mcp` use the unix socket and need no credential. Over TCP, a brr with an
+operator key answers `401 Unauthorized` until you send one:
+
+- **MCP over HTTP:** OAuth clients connect on their own (the user approves once in the browser).
+  Others send the header `Authorization: Bearer <operator key>`, for example
+  `claude mcp add --transport http brr <url>/mcp --header "Authorization: Bearer $BRR_OPERATOR_KEY"`.
+- **REST:** the same header on every request.
+- **Playwright or Puppeteer over `/cdp`:** pass the header on connect:
+  `chromium.connectOverCDP('wss://<host>/cdp?profile=<name>', { headers: { Authorization: 'Bearer …' } })`,
+  or `puppeteer.connect({ browserWSEndpoint, headers: { Authorization: 'Bearer …' } })`.
+
+Never print, log or paste the operator key; read it from the environment.
 
 ## More
 

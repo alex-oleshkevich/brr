@@ -11,7 +11,7 @@ use crate::{
     internal,
     wire::{
         ARCHIVE_MIME, CLI_KIND, CLIENT_HEADER, CLIENT_KIND_HEADER, LAGGED, PASSPHRASE_HEADER,
-        file_chunks,
+        VIA_HEADER, VIA_MCP, file_chunks,
     },
 };
 
@@ -69,7 +69,19 @@ impl Remote {
         input: &Value,
         client_id: Option<&ClientId>,
     ) -> Result<Value, Error> {
-        self.post(&format!("/v1/ops/{op}"), input, client_id).await
+        self.post(&format!("/v1/ops/{op}"), input, client_id, false)
+            .await
+    }
+
+    // The stdio forwarder's call: the daemon logs it as an agent call.
+    pub async fn call_mcp(
+        &self,
+        op: &str,
+        input: &Value,
+        client_id: &ClientId,
+    ) -> Result<Value, Error> {
+        self.post(&format!("/v1/ops/{op}"), input, Some(client_id), true)
+            .await
     }
 
     // The archive goes up as a streamed body, never read whole into memory.
@@ -145,6 +157,7 @@ impl Remote {
                 "/v1/clients",
                 &json!({ "kind": kind, "label": label }),
                 None,
+                false,
             )
             .await?;
 
@@ -236,11 +249,17 @@ impl Remote {
         path: &str,
         body: &Value,
         client_id: Option<&ClientId>,
+        via_mcp: bool,
     ) -> Result<Value, Error> {
         let request = self.http.post(format!("{BASE_URL}{path}")).json(body);
         let request = match client_id {
             Some(client_id) => request.header(CLIENT_HEADER, client_id.as_str()),
             None => request.header(CLIENT_KIND_HEADER, CLI_KIND),
+        };
+        let request = if via_mcp {
+            request.header(VIA_HEADER, VIA_MCP)
+        } else {
+            request
         };
         let response = request.send().await.map_err(request_error)?;
 

@@ -32,6 +32,8 @@ struct LoginInput {
     credential_id: CredentialId,
     // Milliseconds for the whole login, default 60000.
     timeout: Option<u64>,
+    // Press submit and follow the steps after filling, default true; false only fills the form.
+    submit: Option<bool>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -45,7 +47,8 @@ async fn run(ctx: Ctx, input: LoginInput) -> Result<Value, Error> {
     let limit: Duration = timeout(Some(input.timeout.unwrap_or(DEFAULT_LOGIN_TIMEOUT_MS)))?;
     let call = tab_call(&ctx, input.tab_id, &LOGIN).await?;
 
-    let done = login(&ctx.app, &call, &input.credential_id, limit).await?;
+    let submit = input.submit.unwrap_or(true);
+    let done = login(&ctx.app, &call, &input.credential_id, limit, submit).await?;
 
     output(&LoginOut {
         ok: true,

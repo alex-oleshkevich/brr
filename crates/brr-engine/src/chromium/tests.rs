@@ -3,14 +3,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use brr_cdp::{Cdp, SessionId};
-use brr_core::{Display, ProfileSettings, Size, TargetId, WebRtcPolicy};
+use brr_core::{Display, Passkey, ProfileSettings, Size, TargetId, WebRtcPolicy};
 use serde_json::{Value, json};
 use test_case::test_case;
 use tokio::sync::{Notify, mpsc, oneshot};
 
-use super::session::register_tab;
+use super::session::{add_passkeys, register_tab};
 use super::targets::{Mode, run};
-use super::{Chromium, Inner, args};
+use super::{Chromium, FINGERPRINT_FLAG, Inner, args};
 use crate::DriverEvent;
 use crate::common::EVENTS_QUEUE;
 use crate::live::Shared;
@@ -19,6 +19,7 @@ use crate::tests::{Peer, fake_cdp, spec};
 
 const SCREEN_WIDTH: u32 = 800;
 const SCREEN_HEIGHT: u32 = 600;
+const FINGERPRINT_SEED: u32 = 17;
 const EVENT_WAIT: Duration = Duration::from_secs(10);
 const FLOOD_EVENTS: usize = 4 * EVENTS_QUEUE;
 const SESSION: &str = "S1";
@@ -26,6 +27,15 @@ const TARGET: &str = "T1";
 const WORKER: &str = "W1";
 const PAGE_URL: &str = "https://example.test/";
 const PAGE_TITLE: &str = "Example";
+const AUTHENTICATOR: &str = "A1";
+const RP_ID: &str = "example.test";
+const CREDENTIAL_ID: [u8; 3] = [1, 2, 3];
+const CREDENTIAL_ID_BASE64: &str = "AQID";
+const USER_HANDLE: [u8; 3] = [4, 5, 6];
+const USER_HANDLE_BASE64: &str = "BAUG";
+const PRIVATE_KEY: [u8; 3] = [7, 8, 9];
+const PRIVATE_KEY_BASE64: &str = "BwgJ";
+const SIGN_COUNT: u32 = 5;
 
 fn os(flag: &str) -> OsString {
     OsString::from(flag)
@@ -115,6 +125,19 @@ fn args_m3_webrtc_and_loopback() {
     );
 }
 
+#[test]
+fn fingerprint_seed_is_a_launch_flag() {
+    let mut seeded = spec(Display::Headless, ProfileSettings::default());
+    seeded.fingerprint_seed = Some(FINGERPRINT_SEED);
+
+    assert!(args(&seeded, false).contains(&os(&format!("{FINGERPRINT_FLAG}{FINGERPRINT_SEED}"))));
+    assert!(
+        !args(&spec(Display::Headless, ProfileSettings::default()), false)
+            .iter()
+            .any(|arg| arg.to_string_lossy().starts_with(FINGERPRINT_FLAG))
+    );
+}
+
 #[test_case("big file?.bin", "big file_.bin"; "unsafe characters")]
 #[test_case("..", "download"; "parent segment")]
 #[test_case(".", "download"; "current segment")]
@@ -131,6 +154,7 @@ fn inner(cdp: Cdp) -> Arc<Inner> {
         console_buffer: 10,
         network_buffer: 10,
         profile_view: EmulateOptions::default(),
+        passkeys: Vec::new(),
         content_defaults: Mutex::default(),
         tabs: Mutex::default(),
         routes: Mutex::default(),
@@ -275,4 +299,50 @@ async fn only_pages_report_destroyed() {
     ] {
         assert_eq!(next(&mut events).await, expected);
     }
+}
+
+#[tokio::test]
+async fn passkeys_go_to_one_virtual_authenticator() {
+    let (cdp, _events, mut peer) = fake_cdp();
+    let passkeys = [Passkey {
+        credential_id: CREDENTIAL_ID.to_vec(),
+        rp_id: RP_ID.to_owned(),
+        user_handle: Some(USER_HANDLE.to_vec()),
+        user_name: None,
+        private_key: PRIVATE_KEY.to_vec().into(),
+        counter: SIGN_COUNT,
+    }];
+    let adding =
+        tokio::spawn(
+            async move { add_passkeys(&cdp, &SessionId(SESSION.to_owned()), &passkeys).await },
+        );
+
+    let enable = peer.read().await;
+    peer.answer(&enable, json!({})).await;
+    let authenticator = peer.read().await;
+    peer.answer(&authenticator, json!({ "authenticatorId": AUTHENTICATOR }))
+        .await;
+    let credential = peer.read().await;
+    peer.answer(&credential, json!({})).await;
+
+    adding.await.unwrap().unwrap();
+    assert_eq!(enable["method"], "WebAuthn.enable");
+    assert_eq!(enable["params"], json!({ "enableUI": false }));
+    assert_eq!(authenticator["method"], "WebAuthn.addVirtualAuthenticator");
+    assert_eq!(authenticator["params"]["options"]["protocol"], "ctap2");
+    assert_eq!(credential["method"], "WebAuthn.addCredential");
+    assert_eq!(
+        credential["params"],
+        json!({
+            "authenticatorId": AUTHENTICATOR,
+            "credential": {
+                "credentialId": CREDENTIAL_ID_BASE64,
+                "isResidentCredential": true,
+                "rpId": RP_ID,
+                "privateKey": PRIVATE_KEY_BASE64,
+                "userHandle": USER_HANDLE_BASE64,
+                "signCount": SIGN_COUNT,
+            },
+        })
+    );
 }

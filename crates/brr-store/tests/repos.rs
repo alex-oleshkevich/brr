@@ -16,7 +16,13 @@ use serde_json::json;
 use tempfile::TempDir;
 use test_case::test_case;
 
-const TABLES: [&str; 26] = [
+const TABLES: [&str; 32] = [
+    "mcp_call",
+    "oauth_client",
+    "oauth_code",
+    "oauth_grant",
+    "oauth_key",
+    "oauth_token",
     "build",
     "asset",
     "template",

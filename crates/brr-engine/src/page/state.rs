@@ -420,7 +420,12 @@ impl PageState {
 
         match method {
             JS_DIALOG_OPENING | JS_DIALOG_CLOSED => self.apply_dialog(session_id, method, params),
-            _ if Network::tracks(method) => self.network().apply(session_id, method, params),
+            _ if Network::tracks(method) => {
+                self.network()
+                    .apply(session_id, method, params, |frame_id| {
+                        self.is_main(frame_id)
+                    });
+            }
             _ => {
                 self.tree().apply(session_id, method, params);
                 self.changed.notify_waiters();

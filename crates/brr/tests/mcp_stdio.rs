@@ -187,23 +187,7 @@ fn tools_list_system() {
 
     let tools = session.request("tools/list", json!({}));
 
-    assert_eq!(
-        tool_names(&tools),
-        [
-            "events_list",
-            "events_watch",
-            "host_check",
-            "host_create",
-            "host_delete",
-            "host_get",
-            "host_list",
-            "host_update",
-            "settings_get",
-            "settings_set",
-            "system_doctor",
-            "system_info"
-        ]
-    );
+    assert_eq!(tool_names(&tools), ["system_doctor"]);
     for tool in tools["tools"].as_array().expect("tools") {
         assert!(tool["inputSchema"]["properties"].get("client_id").is_none());
     }
@@ -213,13 +197,13 @@ fn tools_list_system() {
 #[test]
 fn call_forwarding() {
     let scratch = Scratch::start();
-    let mut session = scratch.mcp(&["--toolsets", "system,profiles"]);
+    let mut session = scratch.mcp(&["--toolsets", "profiles"]);
 
-    let settings = session.request(
+    let listed = session.request(
         "tools/call",
-        json!({"name": "settings_get", "arguments": {}}),
+        json!({"name": "profile_list", "arguments": {}}),
     );
-    assert!(settings["structuredContent"]["settings"].is_object());
+    assert!(listed["structuredContent"]["profiles"].is_array());
 
     let missing = session.request(
         "tools/call",

@@ -82,6 +82,10 @@ brr bitwarden status
 
 `brr bitwarden disconnect` forgets the key and password. Linked credentials stay but fail as locked until you connect again.
 
+### Passkeys
+
+When a linked item holds a passkey, every Chromium-based browser of the profile can sign in with it: brr adds the passkey to a virtual authenticator in each page when the browser starts, so the site's passkey sign-in succeeds without a prompt. Bitwarden items and linked credentials list their passkeys by site (`passkeys`), and the Logins page tags them. Only P-256 passkeys work, which is what Bitwarden creates. brr does not create passkeys or write a new sign-in count back to Bitwarden. A browser of a profile without linked passkeys gets no virtual authenticator, so your own security keys keep working. Camoufox profiles do not use passkeys.
+
 ## Check that a profile is still logged in
 
 A login check is a page plus a selector or text that appears only when you are logged in:

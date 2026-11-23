@@ -97,9 +97,9 @@ test('profile page: Launch lives in the header, the sections are tabs, advanced 
   await expect(page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save' })).toBeVisible();
   await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard' }).click();
 
-  await page.getByRole('button', { name: 'Launch', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: /Launch/ })).toBeVisible();
-  await page.keyboard.press('Escape');
+  // Start page and launch options are profile settings, not a dialog.
+  await expect(page.getByLabel('Start page')).toBeVisible();
+  await expect(page.getByLabel('Priority')).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
 

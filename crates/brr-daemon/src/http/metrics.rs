@@ -163,6 +163,7 @@ pub async fn render(app: &Arc<App>) -> Result<String, Error> {
     }
 
     app.captcha.render_metrics(&mut out);
+    app.mcp_log.render_metrics(&mut out);
 
     Ok(out)
 }

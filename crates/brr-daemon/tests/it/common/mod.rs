@@ -13,7 +13,7 @@ use brr_core::{
     AdmissionMode, Build, BuildChoice, BuildId, BuildSource, BuildState, ClientId, ClientKind,
     Display, DisplayEnv, Engine, IdleOverrides, Instance, InstanceId, InstanceKind, InstanceState,
     Order, Page, Paths, Profile, ProfileId, ProfileKind, ProfileSettings, Tab, TabId, TabState,
-    TargetId, now_ms, settings,
+    TargetId, Via, now_ms, settings,
 };
 use brr_daemon::{App, Boot, CallClient, Ctx};
 use brr_engine::procs::kill_marked;
@@ -78,6 +78,7 @@ pub fn ctx(app: &Arc<App>) -> Ctx {
             label: "test".to_string(),
             implicit: true,
         },
+        via: Via::Rest,
     }
 }
 
@@ -216,11 +217,55 @@ pub async fn listen(app: &Arc<App>) -> std::net::SocketAddr {
     addr
 }
 
+// 43 base64url characters, the shape `head -c 32 /dev/urandom | basenc --base64url` gives.
+pub const OPERATOR_KEY: &str = "b3BlcmF0b3Ita2V5LWZvci10ZXN0cy1vbmx5LTEyMzQ";
+const OPERATOR_KEY_MODE: u32 = 0o600;
+
+pub fn write_operator_key(dir: &Path, key: &str, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let file = paths(dir).operator_key_file();
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, format!("{key}\n")).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+pub async fn keyed_app(env: &[(&str, &str)]) -> (TempDir, Arc<App>) {
+    let dir = tempfile::tempdir().unwrap();
+    write_operator_key(dir.path(), OPERATOR_KEY, OPERATOR_KEY_MODE);
+    let app = App::start(boot(dir.path(), env)).await.unwrap();
+
+    (dir, app)
+}
+
+// The daemon's TCP listener: the auth gate, and the peer address the cdp and relay routes read.
+pub async fn listen_gated(app: &Arc<App>) -> std::net::SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(std::future::IntoFuture::into_future(axum::serve(
+        listener,
+        brr_daemon::http::tcp_router(Arc::clone(app))
+            .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )));
+
+    addr
+}
+
 pub async fn post(
     addr: std::net::SocketAddr,
     query: &str,
     method: &str,
+    params: serde_json::Value,
+) -> reqwest::Response {
+    post_as(addr, query, method, params, None).await
+}
+
+pub async fn post_as(
+    addr: std::net::SocketAddr,
+    query: &str,
+    method: &str,
     mut params: serde_json::Value,
+    bearer: Option<&str>,
 ) -> reqwest::Response {
     params["_meta"] = serde_json::json!({
         format!("{MCP_META_PREFIX}protocolVersion"): MCP_PROTOCOL_VERSION,
@@ -238,6 +283,9 @@ pub async fn post(
         );
     if let Some(name) = name {
         request = request.header("Mcp-Name", name);
+    }
+    if let Some(bearer) = bearer {
+        request = request.bearer_auth(bearer);
     }
 
     request.send().await.unwrap()

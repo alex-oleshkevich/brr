@@ -16,6 +16,7 @@
   import { toast } from '$lib/ui/toast.svelte';
   import StatusDot from '$lib/ui/StatusDot.svelte';
   import BrowserBar from './BrowserBar.svelte';
+  import SendLogin from './SendLogin.svelte';
   import LiveView, { type Status } from './LiveView.svelte';
   import { capped } from './protocol';
 
@@ -161,6 +162,10 @@
       busy = null;
     }
   }
+
+  function openStandalone() {
+    if (tab) window.open(`/browsers/${tab.instance_id}/view?tab=${tab.id}`, '_blank');
+  }
 </script>
 
 <Card title="Live view" id="live-view">
@@ -188,7 +193,11 @@
   {/if}
 
   {#if tab && tab.state !== 'closed'}
-    <BrowserBar tabId={tab.id} url={tab.url} enabled={interactive} />
+    <div class="controls">
+      <BrowserBar tabId={tab.id} url={tab.url} enabled={interactive} />
+      <SendLogin tabId={tab.id} instanceId={tab.instance_id} url={tab.url} enabled={interactive} />
+      <Button icon="external" onclick={openStandalone}>Open in new tab</Button>
+    </div>
   {/if}
 
   {#if tab}
@@ -222,6 +231,14 @@
 <style>
   :global(#live-view) {
     scroll-margin-top: calc(var(--topbar-h) + var(--space-4));
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
   }
 
   .loading {

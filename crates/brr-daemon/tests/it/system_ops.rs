@@ -49,9 +49,10 @@ fn registry_lookup() {
         assert!(ops::find(name).is_some(), "{name} is registered");
     }
     assert_eq!(
-        ops::find_mcp("events_watch").unwrap().spec.name,
-        "events.watch"
+        ops::find_mcp("profile_list").unwrap().spec.name,
+        "profile.list"
     );
+    assert!(ops::find_mcp("events_watch").is_none());
     assert!(ops::find("no.such").is_none());
 }
 

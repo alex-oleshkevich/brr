@@ -81,7 +81,7 @@ static DELETE: OperationSpec = OperationSpec {
     },
     cli: &["artifact", "delete"],
     cli_positional: &["artifact_id"],
-    mcp_tool: Some("artifact_delete"),
+    mcp_tool: None,
     read_only: false,
     capability: None,
     input_schema: schema::<IdInput>,

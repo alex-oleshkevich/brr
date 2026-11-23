@@ -15,6 +15,7 @@
   import Sandbox from './sections/Sandbox.svelte';
   import Storage from './sections/Storage.svelte';
   import Updates from './sections/Updates.svelte';
+  import Web from './sections/Web.svelte';
   import { settingsHref, settingsParam, settingsSections, type SettingsSectionId } from './sections';
 
   type SectionProps = { dirty?: boolean };
@@ -29,6 +30,7 @@
     capacity: Capacity,
     storage: Storage,
     agents: Agents,
+    web: Web,
     updates: Updates,
   };
 

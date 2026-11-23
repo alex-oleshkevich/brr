@@ -8,6 +8,7 @@
   import { templateNameLabel } from '$lib/config/templates';
   import { endReason } from '$lib/events/summary';
   import ActivityPanel from '$lib/runs/ActivityPanel.svelte';
+  import AgentCallsPanel from '$lib/runs/AgentCallsPanel.svelte';
   import FilesPanel from '$lib/runs/FilesPanel.svelte';
   import RunTable from '$lib/runs/RunTable.svelte';
   import { FINAL_STATES } from '$lib/runs/runs';
@@ -27,6 +28,7 @@
   const TABS = [
     { id: 'runs', label: 'Runs' },
     { id: 'activity', label: 'Activity' },
+    { id: 'agent-calls', label: 'Agent calls' },
     { id: 'files', label: 'Files' },
   ];
   const END_REASONS: EndReason[] = [
@@ -117,12 +119,17 @@
   }
 </script>
 
-<PageHeader title="History" description="Finished runs, everything brr did, and the files agents saved." />
+<PageHeader title="History" description="Finished runs, everything brr did, calls agents made, and the files they saved." />
 
 {#if retention.data}
   <p class="notice">
-    History and activity are kept for {retention.data.events_days} days.
-    <a href={settingsHref('storage')}>Change</a>
+    {#if tab === 'agent-calls' && retention.data.mcp_calls_days != null}
+      Agent calls are kept for {retention.data.mcp_calls_days} days.
+      <a href={settingsHref('agents')}>Change</a>
+    {:else}
+      History and activity are kept for {retention.data.events_days} days.
+      <a href={settingsHref('storage')}>Change</a>
+    {/if}
   </p>
 {/if}
 
@@ -157,6 +164,8 @@
       </div>
     {:else if tab === 'activity'}
       <ActivityPanel />
+    {:else if tab === 'agent-calls'}
+      <AgentCallsPanel />
     {:else}
       <FilesPanel />
     {/if}

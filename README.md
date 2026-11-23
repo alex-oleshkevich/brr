@@ -71,7 +71,7 @@ Explanation:
 
 ## Security
 
-brr has no authentication. Anyone who can reach its port can launch browsers, run JavaScript in your logged-in profiles and use your stored logins. That includes web pages open in your own browser, because brr does not check where requests come from. It listens on 127.0.0.1 by default; keep it there, or put your own authenticating proxy in front of it. See [Security model](docs/explanation/security.md).
+By default brr has no authentication: anyone who can reach its port, including web pages open in your own browser, can launch browsers, run JavaScript in your logged-in profiles and use your stored logins. It listens on 127.0.0.1 by default. To reach it from other machines, put an operator key in `$XDG_CONFIG_HOME/brr/operator.key` (43 base64url characters, mode 600) and set `server.public_url`: every network request then needs the key, a signed-in UI session or an OAuth token, while the CLI keeps using the unix socket. See [Security model](docs/explanation/security.md).
 
 ## License
 

@@ -4,7 +4,9 @@ mod crypto;
 use std::collections::HashMap;
 use std::fmt;
 
-use brr_core::Secret;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD_INDIFFERENT;
+use brr_core::{Passkey, PasskeyInfo, Secret};
 use reqwest::Client;
 use rsa::PrivateKey;
 use rsa::pkcs8::DecodePrivateKey;
@@ -17,6 +19,12 @@ use crypto::{Kdf, Key};
 const LOGIN_TYPE: u8 = 1;
 const KDF_PBKDF2: u8 = 0;
 const KDF_ARGON2ID: u8 = 1;
+// The only passkey kind Bitwarden creates; Chromium's virtual authenticator takes nothing else.
+const PASSKEY_ALGORITHM: &str = "ECDSA";
+const PASSKEY_CURVE: &str = "P-256";
+// A credential id is stored as a GUID, or as `b64.` and base64url when it is not 16 bytes.
+const CREDENTIAL_ID_B64_PREFIX: &str = "b64.";
+const GUID_HEX_DIGITS: usize = 32;
 
 pub struct Credentials {
     pub client_id: String,
@@ -32,6 +40,7 @@ pub struct ItemSummary {
     pub username: Option<String>,
     pub has_totp: bool,
     pub organization: Option<String>,
+    pub passkeys: Vec<PasskeyInfo>,
 }
 
 #[derive(Debug)]
@@ -140,16 +149,32 @@ struct Cipher {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct CipherLogin {
     username: Option<String>,
     password: Option<String>,
     totp: Option<String>,
     uris: Option<Vec<CipherUri>>,
+    fido2_credentials: Option<Vec<CipherPasskey>>,
 }
 
 #[derive(Deserialize)]
 struct CipherUri {
     uri: Option<String>,
+}
+
+// Every field is an EncString.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CipherPasskey {
+    credential_id: Option<String>,
+    key_algorithm: Option<String>,
+    key_curve: Option<String>,
+    key_value: Option<String>,
+    rp_id: Option<String>,
+    user_handle: Option<String>,
+    user_name: Option<String>,
+    counter: Option<String>,
 }
 
 impl Vault {
@@ -246,12 +271,7 @@ impl Vault {
     }
 
     pub fn login(&self, item_id: &str) -> Result<Login, Error> {
-        let (cipher, login) = self
-            .ciphers
-            .iter()
-            .filter(|cipher| cipher.id == item_id)
-            .find_map(|cipher| Some((cipher, cipher.login.as_ref()?)))
-            .ok_or_else(|| Error::NotFound(api::clean(item_id)))?;
+        let (cipher, login) = self.find(item_id)?;
         let key = self.cipher_key(cipher)?;
 
         Ok(Login {
@@ -264,6 +284,59 @@ impl Vault {
                 .transpose()?,
             uris: decrypt_uris(login, &key)?,
         })
+    }
+
+    // Passkeys of another algorithm are left out: the browser could not sign with them.
+    pub fn passkeys(&self, item_id: &str) -> Result<Vec<Passkey>, Error> {
+        let (cipher, login) = self.find(item_id)?;
+        let key = self.cipher_key(cipher)?;
+        let mut passkeys = Vec::new();
+
+        for passkey in login.fido2_credentials.iter().flatten() {
+            let algorithm = decrypt_text(required(&passkey.key_algorithm)?, &key)?;
+            let curve = decrypt_text(required(&passkey.key_curve)?, &key)?;
+            if algorithm != PASSKEY_ALGORITHM || curve != PASSKEY_CURVE {
+                continue;
+            }
+
+            let counter = passkey
+                .counter
+                .as_deref()
+                .map(|counter| decrypt_text(counter, &key))
+                .transpose()?
+                .map(|counter| counter.parse::<u32>())
+                .transpose()
+                .map_err(|_| Error::Protocol("a passkey counter is not a number".into()))?;
+            passkeys.push(Passkey {
+                credential_id: credential_id(&decrypt_text(
+                    required(&passkey.credential_id)?,
+                    &key,
+                )?)?,
+                rp_id: decrypt_text(required(&passkey.rp_id)?, &key)?,
+                user_handle: passkey
+                    .user_handle
+                    .as_deref()
+                    .map(|handle| decrypt_base64url(handle, &key).map(|bytes| bytes.to_vec()))
+                    .transpose()?,
+                user_name: passkey
+                    .user_name
+                    .as_deref()
+                    .map(|name| decrypt_text(name, &key))
+                    .transpose()?,
+                private_key: decrypt_base64url(required(&passkey.key_value)?, &key)?,
+                counter: counter.unwrap_or_default(),
+            });
+        }
+
+        Ok(passkeys)
+    }
+
+    fn find(&self, item_id: &str) -> Result<(&Cipher, &CipherLogin), Error> {
+        self.ciphers
+            .iter()
+            .filter(|cipher| cipher.id == item_id)
+            .find_map(|cipher| Some((cipher, cipher.login.as_ref()?)))
+            .ok_or_else(|| Error::NotFound(api::clean(item_id)))
     }
 
     fn summary(&self, cipher: &Cipher) -> Result<ItemSummary, Error> {
@@ -287,6 +360,21 @@ impl Vault {
                 .as_ref()
                 .and_then(|id| self.organizations.get(id))
                 .map(|org| org.name.clone()),
+            passkeys: login
+                .and_then(|login| login.fido2_credentials.as_ref())
+                .into_iter()
+                .flatten()
+                .map(|passkey| -> Result<PasskeyInfo, Error> {
+                    Ok(PasskeyInfo {
+                        rp_id: decrypt_text(required(&passkey.rp_id)?, &key)?,
+                        user_name: passkey
+                            .user_name
+                            .as_deref()
+                            .map(|name| decrypt_text(name, &key))
+                            .transpose()?,
+                    })
+                })
+                .collect::<Result<_, _>>()?,
         })
     }
 
@@ -346,6 +434,44 @@ fn decrypt_uris(login: &CipherLogin, key: &Key) -> Result<Vec<String>, Error> {
         .filter_map(|uri| uri.uri.as_deref())
         .map(|uri| decrypt_text(uri, key))
         .collect()
+}
+
+// Passkey binaries are stored as base64url text, padded or not.
+fn decrypt_base64url(enc_string: &str, key: &Key) -> Result<Zeroizing<Vec<u8>>, Error> {
+    let text = crypto::decrypt(enc_string, key)?;
+
+    URL_SAFE_NO_PAD_INDIFFERENT
+        .decode(&*text)
+        .map(Zeroizing::new)
+        .map_err(|_| Error::Protocol("a passkey value is not base64url".into()))
+}
+
+fn required(enc_string: &Option<String>) -> Result<&str, Error> {
+    enc_string
+        .as_deref()
+        .ok_or_else(|| Error::Protocol("a passkey misses a required field".into()))
+}
+
+fn credential_id(text: &str) -> Result<Vec<u8>, Error> {
+    let malformed = || Error::Protocol("a passkey credential id is neither a GUID nor b64.".into());
+    if let Some(encoded) = text.strip_prefix(CREDENTIAL_ID_B64_PREFIX) {
+        return URL_SAFE_NO_PAD_INDIFFERENT
+            .decode(encoded)
+            .map_err(|_| malformed());
+    }
+
+    let digits = text
+        .chars()
+        .filter(|c| *c != '-')
+        .map(|c| c.to_digit(16).and_then(|digit| u8::try_from(digit).ok()))
+        .collect::<Option<Vec<u8>>>()
+        .filter(|digits| digits.len() == GUID_HEX_DIGITS)
+        .ok_or_else(malformed)?;
+
+    Ok(digits
+        .chunks_exact(2)
+        .map(|pair| pair.iter().fold(0, |byte, digit| (byte << 4) | digit))
+        .collect())
 }
 
 #[cfg(test)]

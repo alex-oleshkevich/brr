@@ -283,6 +283,7 @@ async fn run_steps(
     creds: &Unsealed,
     deadline: Instant,
     step: &mut u8,
+    submit_form: bool,
 ) -> Result<(), Error> {
     let page = &tab.page;
     let mut done: Vec<Field> = Vec::new();
@@ -305,6 +306,9 @@ async fn run_steps(
         for (field, selector) in targets {
             fill_field(page, creds, field, &selector, *step).await?;
             done.push(field);
+        }
+        if !submit_form {
+            return Ok(());
         }
 
         let navigations = page.navigation_count();
@@ -359,9 +363,18 @@ async fn prepare(
         });
     }
 
-    // Always: the form loads in a fresh document, so no script the Tab ran earlier is still
-    // listening on it.
     let creds = unseal(app, credential_id).await?;
+
+    // A form already on the site's page is filled where it is: the person may have opened it
+    // themselves, with state a fresh load would lose.
+    let found = find(&tab.page, &creds).await?;
+    let has_form = found.username.is_some() || found.password.is_some();
+    if has_form && vetted_origin(&tab.page, &creds).await?.is_some() {
+        return Ok(creds);
+    }
+
+    // Otherwise the form loads in a fresh document, so no script the Tab ran earlier is still
+    // listening on it.
     let (_, navigated) = app
         .instances
         .navigate(
@@ -380,13 +393,15 @@ async fn prepare(
     Ok(creds)
 }
 
-// Fills the login form of the Tab's page with the credential, step by step, within `timeout`.
-// Nothing here puts the password or a code into an error, an event or a log line.
+// Fills the login form of the Tab's page with the credential, step by step, within `timeout`;
+// with `submit` false it only fills the first step. Nothing here puts the password or a code
+// into an error, an event or a log line.
 pub async fn login(
     app: &Arc<App>,
     tab: &TabCall,
     credential_id: &CredentialId,
     timeout: Duration,
+    submit: bool,
 ) -> Result<LoginOutcome, Error> {
     let deadline = Instant::now() + timeout;
     let timed_out = || Error::Timeout {
@@ -402,7 +417,7 @@ pub async fn login(
     let mut step = 0;
     let result = tokio::time::timeout_at(
         deadline.into(),
-        run_steps(app, tab, &creds, deadline, &mut step),
+        run_steps(app, tab, &creds, deadline, &mut step, submit),
     )
     .await
     .unwrap_or_else(|_| Err(timed_out()));

@@ -153,13 +153,20 @@ pub async fn url(app: &Arc<App>, artifact: &Artifact) -> Result<(String, i64), E
     let now = now_ms();
     let expires_at = expires_at(app, artifact).await?;
     if backend.kind() == BackendKind::Local {
-        let mut bind = app.settings().server.bind;
-        if bind.ip().is_unspecified() {
-            bind.set_ip(Ipv4Addr::LOCALHOST.into());
-        }
+        let settings = app.settings();
+        let origin = match &settings.server.public_url {
+            Some(url) => url.trim_end_matches('/').to_owned(),
+            None => {
+                let mut bind = settings.server.bind;
+                if bind.ip().is_unspecified() {
+                    bind.set_ip(Ipv4Addr::LOCALHOST.into());
+                }
+                format!("http://{bind}")
+            }
+        };
 
         return Ok((
-            format!("http://{bind}{PUBLIC_PATH}{}", artifact.public_id),
+            format!("{origin}{PUBLIC_PATH}{}", artifact.public_id),
             expires_at,
         ));
     }

@@ -2,7 +2,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::json;
 use test_case::test_case;
 
-use super::{Plan, Printed, file_output, plan, written};
+use super::{Plan, Printed, file_output, plan, web_text, written};
 use crate::cli::args::OutputFile;
 use crate::cli::format::render_list;
 
@@ -113,4 +113,31 @@ fn base64_output_without_a_path(mime: &str, expected: Option<&str>) {
         file_output(&value, true, &data_field(true), None),
         Ok(None)
     ));
+}
+
+#[test]
+fn web_fetch_prints_yaml_without_escapes_and_json_is_unchanged() {
+    let value = json!({
+        "url": "https://example.com/a",
+        "final_url": "https://example.com/a",
+        "status": 200,
+        "title": "Example",
+        "content_type": "page",
+        "engine": "fingerprint_chromium",
+        "build_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+        "build_version": "142.0.7444.175",
+        "attempts": [{"engine": "fingerprint_chromium", "result": {"outcome": "ok"}, "ms": 5}],
+        "text": "- heading\n  \u{1b}[31mred\u{1b}[0m",
+        "total_bytes": 20,
+        "text_truncated": false
+    });
+    let text = web_text("web.fetch", &value)
+        .expect("render")
+        .expect("web op");
+
+    assert!(text.contains("snapshot: |\n"));
+    assert!(text.contains("\n    [31mred"));
+    assert!(!text.contains('\u{1b}'));
+    assert!(value.to_string().contains("\\u001b[31m"));
+    assert!(web_text("profile.list", &value).expect("render").is_none());
 }

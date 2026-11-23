@@ -460,7 +460,7 @@ async fn check_in_tab(
     };
     // The login's own success rule calls check_site; this run records and publishes once.
     let quiet = Relogging::start(app, tab.tab_id);
-    let relogin = login(app, &tab, &credential_id, RELOGIN_TIMEOUT).await;
+    let relogin = login(app, &tab, &credential_id, RELOGIN_TIMEOUT, true).await;
     drop(quiet);
 
     // A login on the check's own site passed that site's check already.

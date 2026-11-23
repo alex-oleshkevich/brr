@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use brr_core::{
     Display, DisplayEnv, Engine, Error, InstanceId, ProfileSettings, TargetId, WaitUntil,
+    web::ContentMode,
 };
 use brr_engine::page::{Link, Page, Target};
 use brr_engine::{Driver, LaunchSpec};
@@ -21,6 +22,13 @@ const FRAMED_URL: &str =
 const TWO_BUTTONS_URL: &str = "data:text/html,<button>One</button><button>Two</button>";
 const OTHER_URL: &str = "data:text/html,<p>other</p>";
 const READ_URL: &str = "data:text/html,<!DOCTYPE html><html lang='de'><head><base href='http://example.test/'><title>T</title><meta name='description' content='D'><meta property='og:title' content='OG'><link rel='canonical' href='/canon'></head><body>Visible text<a href='/rel' rel='nofollow'>Rel link</a><a href='/rel'>Same</a><a href='https://example.com/abs'>Abs</a></body></html>";
+const EVAL_TIMEOUT: Duration = Duration::from_secs(5);
+const MAIN_FIXTURE_URL: &str = "data:text/html,<header>Site Header</header><nav><a href='/n'>Site Nav Link</a></nav><p>Outside Promo</p><article><header><h1>Article Headline</h1></header><nav><a href='/in'>In Article Nav</a></nav><aside>In Article Aside</aside></article><footer>Site Footer</footer>";
+const ARTICLE_HEADLINE: &str = "Article Headline";
+const ARTICLE_ASIDE: &str = "In Article Aside";
+const SITE_NAV: &str = "Site Nav Link";
+const OUTSIDE_PROMO: &str = "Outside Promo";
+const IN_ARTICLE_NAV: &str = "In Article Nav";
 
 fn chrome() -> Option<PathBuf> {
     let chrome = std::env::var_os(CHROME_ENV).map(PathBuf::from);
@@ -49,6 +57,8 @@ fn spec(chrome: PathBuf, dir: &Path) -> LaunchSpec {
         network_buffer: 1000,
         camoufox: None,
         sandbox: None,
+        fingerprint_seed: None,
+        passkeys: Vec::new(),
     }
 }
 
@@ -208,6 +218,36 @@ async fn read_tools() {
         .evaluate("throw new Error('x')", Duration::from_secs(5))
         .await;
     assert!(matches!(failed, Err(Error::EvaluationFailed { message }) if message.contains('x')));
+
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn snapshot_main_hides_site_nav_and_restores_the_dom() {
+    let Some(chrome) = chrome() else { return };
+    let harness = Harness::start(chrome).await;
+    let page = harness.open(MAIN_FIXTURE_URL).await;
+    let before = page
+        .evaluate("document.body.outerHTML", EVAL_TIMEOUT)
+        .await
+        .unwrap();
+
+    let main = page.snapshot_main(ContentMode::Main).await.unwrap();
+    let after = page
+        .evaluate("document.body.outerHTML", EVAL_TIMEOUT)
+        .await
+        .unwrap();
+    let full = page.snapshot_main(ContentMode::Full).await.unwrap();
+
+    assert_eq!(before, after);
+    assert!(main.contains(ARTICLE_HEADLINE), "{main}");
+    assert!(main.contains(ARTICLE_ASIDE), "{main}");
+    assert!(!main.contains(SITE_NAV), "{main}");
+    assert!(!main.contains(IN_ARTICLE_NAV), "{main}");
+    assert!(!main.contains(OUTSIDE_PROMO), "{main}");
+    assert!(full.contains(SITE_NAV), "{full}");
+    assert!(full.contains(IN_ARTICLE_NAV), "{full}");
+    assert!(full.contains(OUTSIDE_PROMO), "{full}");
 
     harness.stop().await;
 }

@@ -57,6 +57,7 @@ pub struct SweepCounts {
     pub extensions: u32,
     pub events: u32,
     pub backups: u32,
+    pub mcp_calls: u32,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -330,6 +331,8 @@ pub enum EventData {
     LimitsChanged { keys: Vec<String> },
     #[serde(rename = "settings.changed")]
     SettingsChanged { keys: Vec<String> },
+    #[serde(rename = "auth.key_rotated")]
+    AuthKeyRotated { revoked_grants: u32 },
 }
 
 fn subject(kind: SubjectType, id: impl ToString) -> Subject {
@@ -389,6 +392,7 @@ impl EventData {
             EventData::ProxyHealth { .. } => "proxy.health",
             EventData::LimitsChanged { .. } => "limits.changed",
             EventData::SettingsChanged { .. } => "settings.changed",
+            EventData::AuthKeyRotated { .. } => "auth.key_rotated",
         }
     }
 
@@ -452,6 +456,7 @@ impl EventData {
             }
             EventData::LimitsChanged { .. } => subject(SubjectType::System, "limits"),
             EventData::SettingsChanged { .. } => subject(SubjectType::System, "settings"),
+            EventData::AuthKeyRotated { .. } => subject(SubjectType::System, "auth"),
         }
     }
 
@@ -459,7 +464,6 @@ impl EventData {
         matches!(
             self,
             EventData::TabStateChanged { .. }
-                | EventData::TabNavigated { .. }
                 | EventData::BuildInstallProgress { .. }
                 | EventData::DownloadStarted(_)
         )

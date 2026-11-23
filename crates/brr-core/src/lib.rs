@@ -15,6 +15,7 @@ pub mod schedule;
 pub mod secret;
 pub mod settings;
 pub mod state;
+pub mod web;
 
 #[cfg(test)]
 mod tests;
@@ -31,8 +32,8 @@ pub use file::{FILE_MARK, FileOut, TextOut, TextUpload, Upload};
 pub use hash::sha256_hex;
 pub use id::{
     ArtifactId, AssetId, BackupId, BuildId, CaptchaSolveId, ClientId, CredentialId, ExtensionId,
-    HostId, InstanceId, LeaseId, LoginCheckId, PoolId, ProfileId, ProxyId, TabId, TargetId,
-    TemplateId, now_ms,
+    HostId, InstanceId, LeaseId, LoginCheckId, McpCallId, PoolId, ProfileId, ProxyId, TabId,
+    TargetId, TemplateId, now_ms,
 };
 pub use model::{
     AdmissionMode, AdmissionOutcome, Artifact, ArtifactKind, Asset, AssetKind, BackendKind, Backup,
@@ -42,15 +43,15 @@ pub use model::{
     CredentialSource, Display, DisplayEnv, Empty, EndReason, Engine, Extension, ExtensionSource,
     ExtensionVersion, Fingerprint, FingerprintOs, Geolocation, Host, HostStatus, HumanReason,
     IdleOverrides, InstallPhase, Instance, InstanceExtension, InstanceKind, KeySource, LastLogin,
-    Lease, LoginCheck, LoginStatus, MICROS_PER_USD, Order, Page, PasswordCsvFormat, Pool, PoolMode,
-    Profile, ProfileExtension, ProfileKind, ProfileSettings, Proxy, ProxyChoice, ProxyScheme,
-    ReleaseReason, RetentionOverrides, SandboxMode, SecretStatus, Size, Tab, TabCloseReason,
-    TabLease, Template, Theme, Toolset, Traffic, UsdMicros, WaitUntil, WebGl, WebRtcPolicy,
-    compare_versions, site_origin,
+    Lease, LoginCheck, LoginStatus, MICROS_PER_USD, McpCall, McpCallSummary, McpToolInfo, Order,
+    Page, PasskeyInfo, PasswordCsvFormat, Pool, PoolMode, Profile, ProfileExtension, ProfileKind,
+    ProfileSettings, Proxy, ProxyChoice, ProxyScheme, ReleaseReason, RetentionOverrides,
+    SandboxMode, SecretStatus, Size, Tab, TabCloseReason, TabLease, Template, Theme, Toolset,
+    Traffic, UsdMicros, Via, WaitUntil, WebGl, WebRtcPolicy, compare_versions, site_origin,
 };
 pub use paths::Paths;
 pub use registry::{Http, Method, OperationSpec, schema};
 pub use schedule::{BackupSchedule, Weekday};
-pub use secret::Secret;
+pub use secret::{Passkey, Secret};
 pub use settings::{BitwardenSettings, SandboxSettings, Settings, Source, Sources};
 pub use state::{InstanceState, InstanceTrigger, TabState, TabTrigger};

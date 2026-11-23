@@ -118,6 +118,8 @@ pub fn spec(
             addons: Vec::new(),
         }),
         sandbox: None,
+        fingerprint_seed: None,
+        passkeys: Vec::new(),
     }
 }
 

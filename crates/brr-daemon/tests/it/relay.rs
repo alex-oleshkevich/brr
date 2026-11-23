@@ -362,6 +362,7 @@ async fn companion_profile() {
                 priority: 0,
                 admission: AdmissionMode::Queue,
                 force: false,
+                on_created: None,
             },
         )
         .await

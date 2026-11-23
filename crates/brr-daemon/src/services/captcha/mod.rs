@@ -184,6 +184,7 @@ pub async fn solve_now(
     app: &Arc<App>,
     call: &TabCall,
     human_fallback: bool,
+    policy: Option<CaptchaPolicy>,
 ) -> Result<Option<(Detected, SolvedBy)>, Error> {
     let Some(flow) = Flow::detect(app, call).await? else {
         return Ok(None);
@@ -194,7 +195,7 @@ pub async fn solve_now(
             detail: None,
         });
     };
-    let key = match policy_of(app, call.profile_id).await? {
+    let key = match policy_of(app, call.profile_id, policy).await? {
         CaptchaPolicy::OnDemand | CaptchaPolicy::Auto => Some(api_key(app).await?),
         _ => None,
     };
@@ -224,7 +225,7 @@ async fn on_load(app: &Arc<App>, instance_id: InstanceId, tab_id: TabId) -> Resu
         .run(move |c| instance::get(c, &instance_id))
         .await?
         .profile_id;
-    let policy = policy_of(app, profile_id).await?;
+    let policy = policy_of(app, profile_id, None).await?;
     if policy == CaptchaPolicy::Off {
         return Ok(());
     }
@@ -270,9 +271,13 @@ async fn on_load(app: &Arc<App>, instance_id: InstanceId, tab_id: TabId) -> Resu
     }
 }
 
-// Without a key every Profile is off, whatever it says (K1). Only the row is looked up: the key
-// is decrypted by whoever needs it, once a captcha is found.
-async fn policy_of(app: &Arc<App>, profile_id: Option<ProfileId>) -> Result<CaptchaPolicy, Error> {
+// Without a key every Profile is off, whatever it says (K1), and an override is ignored.
+// Only the row is looked up: the key is decrypted by whoever needs it, once a captcha is found.
+async fn policy_of(
+    app: &Arc<App>,
+    profile_id: Option<ProfileId>,
+    override_policy: Option<CaptchaPolicy>,
+) -> Result<CaptchaPolicy, Error> {
     let key_set = app
         .store
         .run(|c| secret::get(c, API_KEY_SECRET))
@@ -280,6 +285,10 @@ async fn policy_of(app: &Arc<App>, profile_id: Option<ProfileId>) -> Result<Capt
         .is_some();
     if !key_set {
         return Ok(CaptchaPolicy::Off);
+    }
+
+    if let Some(policy) = override_policy {
+        return Ok(policy);
     }
 
     let own = match profile_id {

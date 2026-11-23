@@ -4,6 +4,7 @@ use axum::{
     Json, Router,
     extract::DefaultBodyLimit,
     http::Uri,
+    middleware,
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -12,6 +13,7 @@ use brr_core::Error;
 use crate::{app::App, mcp};
 
 mod artifacts;
+pub(crate) mod auth;
 mod cdp;
 mod metrics;
 mod oauth;
@@ -31,9 +33,18 @@ const API_PREFIX: &str = "/v1/";
 // 48 MiB of upload as base64 (64 MiB) plus the JSON envelope.
 pub const MAX_REQUEST_BYTES: usize = 66 * 1024 * 1024;
 
+// Credentials guard TCP only: the unix socket is limited to this user by its mode. Wrapped as a
+// fallback so the gate runs before routing and sees every path and method.
+pub fn tcp_router(app: Arc<App>) -> Router {
+    Router::new()
+        .fallback_service(router(Arc::clone(&app)))
+        .layer(middleware::from_fn_with_state(app, auth::gate))
+}
+
 pub fn router(app: Arc<App>) -> Router {
     Router::new()
         .merge(ops::routes())
+        .merge(auth::routes())
         .merge(artifacts::routes())
         .merge(oneshot::routes())
         .merge(cdp::routes())

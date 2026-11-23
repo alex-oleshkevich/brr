@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Connect an agent · brr</title>
+<style>
+  :root {
+    --bg: #fafafa;
+    --surface: #ffffff;
+    --border: #e4e4e7;
+    --text: #18181b;
+    --text-secondary: #52525b;
+    --text-tertiary: #6b6b75;
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+    --accent-subtle: #eef2ff;
+    --accent-text: #4338ca;
+    --warning: #b45309;
+    --danger: #b91c1c;
+    --ring: rgba(79, 70, 229, 0.35);
+    --shadow: 0 1px 3px rgba(9, 9, 11, 0.06), 0 16px 48px rgba(9, 9, 11, 0.1);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #09090b;
+      --surface: #111114;
+      --border: #232328;
+      --text: #fafafa;
+      --text-secondary: #a1a1aa;
+      --text-tertiary: #8b8b94;
+      --accent: #5b5bd6;
+      --accent-hover: #6461e6;
+      --accent-subtle: #1e1b4b;
+      --accent-text: #a5b4fc;
+      --warning: #fbbf24;
+      --danger: #f87171;
+      --ring: rgba(165, 180, 252, 0.4);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 48px rgba(0, 0, 0, 0.5);
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background:
+      radial-gradient(60rem 30rem at 50% -10%, var(--accent-subtle), transparent 70%),
+      var(--bg);
+    color: var(--text);
+    font: 14px/1.5 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  main {
+    width: 100%;
+    max-width: 440px;
+    padding: 32px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+  }
+
+  h1 {
+    margin: 0 0 6px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-align: center;
+  }
+
+  .lead {
+    margin: 0 0 16px;
+    color: var(--text-secondary);
+    text-align: center;
+  }
+
+  .redirect {
+    margin: 0 0 16px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text-secondary);
+  }
+
+  code {
+    display: block;
+    margin-top: 4px;
+    color: var(--text);
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    word-break: break-all;
+  }
+
+  .warning {
+    margin: 0 0 16px;
+    color: var(--warning);
+  }
+
+  .error {
+    margin: 0 0 16px;
+    color: var(--danger);
+  }
+
+  label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+
+  input {
+    width: 100%;
+    height: 40px;
+    margin-bottom: 16px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+  }
+
+  input:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--ring);
+  }
+
+  .actions {
+    display: flex;
+    gap: 12px;
+  }
+
+  button {
+    flex: 1;
+    height: 40px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #ffffff;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  button:hover {
+    background: var(--accent-hover);
+  }
+
+  button.secondary {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+  }
+
+  button:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--ring);
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Connect an agent</h1>
+  <p class="lead"><strong>{{client}}</strong> wants to launch and drive browsers, use your Profiles with their logins, and read pages through this brr.</p>
+  <p class="redirect">After you answer, brr sends you to<code>{{redirect_uri}}</code></p>
+  {{notes}}
+  <form method="post">
+    {{key_field}}
+    <div class="actions">
+      <button type="submit" name="decision" value="deny" class="secondary" formnovalidate>Deny</button>
+      <button type="submit" name="decision" value="allow">Allow</button>
+    </div>
+  </form>
+</main>
+</body>
+</html>

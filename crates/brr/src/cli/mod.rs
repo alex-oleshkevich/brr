@@ -232,6 +232,9 @@ async fn run_op(
 
         return Ok(format::record(&fields)?);
     }
+    if !json && let Some(text) = render::web_text(spec.name, &output)? {
+        return Ok(format::data(&text)?);
+    }
 
     render::output(&output, json, file.as_ref(), path)
 }

@@ -20,7 +20,7 @@ A script exits 77 to skip.
 | Variable | Effect |
 | --- | --- |
 | `BRR_TEST_CHROME` | Path to a Chromium binary. It is linked as `google-chrome-stable` first on the scratch daemon's `PATH`, so `build.detect` registers it as the system Build. Unset: the host's Chrome/Chromium on `PATH` is used. |
-| `BRR_LIVE_NETWORK=1` | Enables the real `cft stable` install in `04-builds` (up to 10 minutes) and the network parts of `20-builds` (headless_shell install, `build.available` for the other sources) and `22-extensions` (Web Store add, update, EngineUnsupported). Without it those parts are skipped and the script still prints PASS for what ran. |
+| `BRR_LIVE_NETWORK=1` | Enables the real `cft stable` install in `04-builds` (up to 10 minutes) and the network parts of `20-builds` (headless_shell install, `build.available` for the other sources) and `22-extensions` (Web Store add, update, EngineUnsupported). Without it those parts are skipped and the script still prints PASS for what ran. `72` SKIPs entirely without it. |
 | `BRR_TEST_CAMOUFOX` | Path to a Camoufox binary (`$HOME/.cache/brr-test/camoufox/camoufox-bin`, from `just camoufox-golden`); `40` to `42` and `44` use it. Unset or not executable: those parts SKIP with the reason. |
 | `BRR_TEST_FPGEN_MODEL` | Directory of the unpacked fpgen model (`$HOME/.cache/brr-test/fpgen-model`); needed with `BRR_TEST_CAMOUFOX`. |
 | `BRR_LIVE_RUSTFS_URL` | Where `need_rustfs` probes (default `http://127.0.0.1:9900`); point it at a dead port to see `34` skip. |
@@ -28,8 +28,8 @@ A script exits 77 to skip.
 | `BRR_LIVE_KEEP=1` | Keeps each scratch dir (daemon log, script log) and prints its path. |
 | `BRR_LIVE_NO_BUILD=1` | Skips `just build` and uses the existing `target/debug/brr`. |
 
-Without any Chromium-family browser, `05` to `07`, `10`–`17` SKIP (`18` runs its browser-free part); `04` skips its detect part and
-`09` its lease and stdio part.
+Without any Chromium-family browser, `05` to `07`, `10`–`17`, `70` and `71` SKIP (`18` runs its browser-free part, `73` its REST evaluate part); `04` skips its detect part and
+`09` its lease and stdio part. `72` also SKIPs without a browser, after the network gate.
 
 | Script | Covers |
 | --- | --- |
@@ -130,6 +130,18 @@ The fixtures are `fixtures/site.mjs` (login, captcha, ad and cookie pages) and `
 (`start_fixture NAME PORT` in `lib.sh`). Every URL is local. The scripts pin
 `retention.free_disk_floor_gb` to 1 so a small `/tmp` does not refuse launches. Reading the masked field
 back by OCR is a manual item.
+
+## Web fetch, search, MCP tools and call log (70–74)
+
+| Script | Covers |
+| --- | --- |
+| `70-web-fetch` | local article and PDF: CLI YAML snapshot, REST JSON, MCP text with no `outputSchema`, paging without a new Instance, skipped `not_installed`, no fetch Instance left running |
+| `71-web-fetch-keep` | `keep` returns the Tab; the fetch Profile's idle overrides blank it after ~1 min and reap the Instance after ~2 min + grace (several minutes) |
+| `72-web-search` | non-gating real search on DuckDuckGo, Brave and Google; PASS on results or a block, FAIL only on malformed output |
+| `73-mcp-tools` | `mcp.disabled_tools` hides `evaluate` from HTTP and stdio `tools/list` and rejects the call; REST evaluate still works; an unknown name is `InvalidArgument`; `mcp.tools` shows `enabled: false` |
+| `74-mcp-log` | MCP calls are rows, REST calls are not, a cookie value is not stored, `log_calls` false writes nothing, fresh rows are not under `mcp_calls_age` |
+
+`70` and `71` SKIP without a Chromium-family browser. `72` SKIPs unless `BRR_LIVE_NETWORK=1`, and without a browser. `73` runs without a browser and SKIPs only the REST `evaluate` part. `71` takes a few minutes. The article fixture is `fixtures/web/article.html`; `70` generates the PDF and the paged page in the scratch dir.
 
 ## Error paths (90)
 

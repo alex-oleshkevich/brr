@@ -3,6 +3,7 @@ import type { components } from '$lib/api/schema';
 import { endReason, plainError } from '$lib/events/summary';
 import { ACTIVE_STATES, ENDED_STATES, type Tone } from '$lib/state';
 import { refocusIfLost } from '$lib/ui/focus';
+import { launchProfile } from './launch';
 import { toast } from '$lib/ui/toast.svelte';
 
 type Instance = components['schemas']['Instance'];
@@ -20,6 +21,11 @@ export const hasEnded = (instance: Instance) => ENDED_STATES.includes(instance.s
 // A one-off browser's profile is brr's own, so only a managed browser of a user's profile can be started again.
 export const canRelaunch = (instance: Instance) =>
   instance.kind === 'managed' && !instance.ephemeral && instance.profile_id != null && (hasEnded(instance) || instance.state === 'crashed');
+
+// Starts the profile of an ended run again; its Startup settings decide the rest.
+export const relaunch = (instance: Instance) => {
+  if (instance.profile_id) launchProfile({ id: instance.profile_id, name: profileLabel(instance) }, {});
+};
 
 const START_FAILURES = ['launch_error', 'start_timeout'];
 

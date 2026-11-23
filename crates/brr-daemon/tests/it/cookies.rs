@@ -359,6 +359,7 @@ async fn running_instance() {
                 priority: 0,
                 admission: AdmissionMode::Queue,
                 force: false,
+                on_created: None,
             },
         )
         .await

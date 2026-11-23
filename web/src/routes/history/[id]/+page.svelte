@@ -6,8 +6,7 @@
   import { buildLabel } from '$lib/builds/labels';
   import { clock } from '$lib/clock.svelte';
   import { absolute, duration, relative } from '$lib/format';
-  import { canRelaunch, outcome, profileLabel } from '$lib/instances/actions';
-  import LaunchDialog from '$lib/instances/LaunchDialog.svelte';
+  import { canRelaunch, outcome, profileLabel, relaunch } from '$lib/instances/actions';
   import RunActivity from '$lib/runs/RunActivity.svelte';
   import RunCaptcha from '$lib/runs/RunCaptcha.svelte';
   import RunFiles from '$lib/runs/RunFiles.svelte';
@@ -58,7 +57,6 @@
   );
 
   let tab = $state<string>();
-  let relaunching = $state(false);
 
   // A run that is still going lives on the Browsers page.
   $effect(() => {
@@ -86,7 +84,7 @@
   <DetailLayout title={run.kind === 'live' ? 'Attached browser' : profileLabel(run)} description={meta} back={{ href: '/history', label: 'History' }} {tabs} bind:tab>
     {#snippet actions()}
       {#if failed}<Badge dot tone={failed.tone}>{failed.label}</Badge>{:else}<Badge>{runResult(run)}</Badge>{/if}
-      {#if canRelaunch(run)}<Button variant="primary" onclick={() => (relaunching = true)}>Launch again</Button>{/if}
+      {#if canRelaunch(run)}<Button variant="primary" onclick={() => relaunch(run)}>Launch again</Button>{/if}
     {/snippet}
 
     {#if tab === 'settings'}
@@ -109,7 +107,6 @@
       </Card>
     {/if}
   </DetailLayout>
-  {#if run.profile_id}<LaunchDialog bind:open={relaunching} profileId={run.profile_id} />{/if}
 {/if}
 
 <style>

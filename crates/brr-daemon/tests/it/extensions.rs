@@ -777,6 +777,7 @@ async fn loads_in_browser() {
                 priority: 0,
                 admission: AdmissionMode::Queue,
                 force: false,
+                on_created: None,
             },
         )
         .await

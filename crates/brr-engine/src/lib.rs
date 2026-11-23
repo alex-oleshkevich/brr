@@ -16,7 +16,8 @@ use brr_camoufox::fpgen::model::Model;
 use brr_camoufox::geoip::Geo;
 use brr_cdp::{Downstream, Outbound};
 use brr_core::{
-    Cookie, Display, DisplayEnv, Engine, Error, InstanceId, ProfileSettings, TargetId, WaitUntil,
+    Cookie, Display, DisplayEnv, Engine, Error, InstanceId, Passkey, ProfileSettings, TargetId,
+    WaitUntil,
 };
 use brr_proto::frames::Stream;
 use tokio::sync::mpsc;
@@ -65,6 +66,11 @@ pub struct LaunchSpec {
     pub camoufox: Option<CamoufoxSpec>,
     // Some for sandbox mode docker: the browser runs in a container of its own.
     pub sandbox: Option<sandbox::SandboxSpec>,
+    // Chromium driver adds `--fingerprint=<seed>` when Some.
+    pub fingerprint_seed: Option<u32>,
+    // Chromium only: each page gets a virtual authenticator holding these. Empty adds none, so the
+    // user's real security keys stay reachable.
+    pub passkeys: Vec<Passkey>,
 }
 
 #[derive(Clone)]

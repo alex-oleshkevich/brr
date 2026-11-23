@@ -9,7 +9,7 @@ use brr_store::{Connection, Store, build, profile, template};
 use crate::{internal, services::builds::current_for_channel};
 
 pub(crate) const MAX_NAME_LEN: usize = 64;
-const BUILTIN_TEMPLATES: [(&str, &str, BuildSource, &str, Display); 4] = [
+const BUILTIN_TEMPLATES: [(&str, &str, BuildSource, &str, Display); 5] = [
     (
         "chromium-headless",
         "Chrome with no window, for agents and scripts.",
@@ -36,6 +36,13 @@ const BUILTIN_TEMPLATES: [(&str, &str, BuildSource, &str, Display); 4] = [
         "Firefox-based stealth browser with no window.",
         BuildSource::Camoufox,
         "latest-compatible",
+        Display::Headless,
+    ),
+    (
+        "fingerprint-chromium-headless",
+        "Fingerprint Chromium with no window, a fresh fingerprint each launch.",
+        BuildSource::FingerprintChromium,
+        "stable",
         Display::Headless,
     ),
 ];

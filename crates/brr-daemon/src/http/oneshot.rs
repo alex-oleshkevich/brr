@@ -23,6 +23,8 @@ use crate::{
 };
 
 const CHARSET: &str = "; charset=utf-8";
+const HTML_TYPE: &str = "text/html";
+const HTML_FIELD: &str = "html";
 
 const KINDS: [(OneshotKind, &str); 6] = [
     (OneshotKind::Screenshot, "screenshot"),
@@ -67,7 +69,12 @@ async fn serve(
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, ApiError> {
-    let input = assemble(op, HashMap::new(), query, &body_bytes(body)?)?;
+    let body = body_bytes(body)?;
+    let input = if is_html(&headers) {
+        html_input(op, query, &body)?
+    } else {
+        assemble(op, HashMap::new(), query, &body)?
+    };
     let params: CaptureParams = ops::parse(input)?;
 
     let delivery = with_logged_client(app, &headers, op.spec.name, |ctx| async move {
@@ -76,6 +83,32 @@ async fn serve(
     .await?;
 
     Ok(respond(delivery)?)
+}
+
+fn is_html(headers: &HeaderMap) -> bool {
+    headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|essence| essence.trim().eq_ignore_ascii_case(HTML_TYPE))
+}
+
+fn html_input(
+    op: &OpRegistration,
+    query: Vec<(String, String)>,
+    body: &[u8],
+) -> Result<Value, Error> {
+    let html = std::str::from_utf8(body).map_err(|e| Error::InvalidArgument {
+        field: HTML_FIELD.to_string(),
+        message: format!("not valid UTF-8: {e}"),
+    })?;
+    let mut input = assemble(op, HashMap::new(), query, b"")?;
+
+    if let Value::Object(fields) = &mut input {
+        fields.insert(HTML_FIELD.to_string(), Value::String(html.to_string()));
+    }
+
+    Ok(input)
 }
 
 // An inline result is the bytes themselves; a stored one is described as JSON without its empty

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::pin::Pin;
 
 use brr_core::Error;
+use brr_core::web::ContentMode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -16,6 +17,48 @@ const SNAPSHOT_FUNCTION: &str = r"function() {
 const PLAIN_SNAPSHOT_FUNCTION: &str = r"function() {
     const root = document.body ?? document.documentElement;
     return this.ariaSnapshotForExpectFailure(root, { mode: 'default' });
+}";
+
+// The root may be the article, so a header whose nearest landmark is that root stays visible.
+const MAIN_SNAPSHOT_FUNCTION: &str = r"function() {
+    const landmark = 'article, main, section, [role=main]';
+    let best = null;
+    let bestLength = -1;
+    for (const article of document.querySelectorAll('article')) {
+        const length = article.textContent.length;
+        if (length > bestLength) {
+            best = article;
+            bestLength = length;
+        }
+    }
+    const root = document.querySelector('main')
+        ?? document.querySelector('[role=main]')
+        ?? best
+        ?? document.body
+        ?? document.documentElement;
+    const touched = [];
+    const seen = new Set();
+    const hide = (el) => {
+        if (seen.has(el)) return;
+        seen.add(el);
+        touched.push([el, el.getAttribute('hidden')]);
+        el.setAttribute('hidden', '');
+    };
+    try {
+        for (const el of root.querySelectorAll('nav, [role=navigation], [role=banner], [role=contentinfo], [role=complementary], [aria-hidden=true]')) {
+            hide(el);
+        }
+        for (const el of root.querySelectorAll('header, footer, aside, dialog')) {
+            const nearest = el.closest(landmark);
+            if (!nearest || !root.contains(nearest)) hide(el);
+        }
+        return this.ariaSnapshotForExpectFailure(root, { mode: 'default' });
+    } finally {
+        for (const [el, previous] of touched) {
+            if (previous === null) el.removeAttribute('hidden');
+            else el.setAttribute('hidden', previous);
+        }
+    }
 }";
 
 #[derive(Deserialize)]
@@ -47,10 +90,21 @@ impl Page {
 
     // The tree without refs and without the iframes' content; earlier refs keep resolving.
     pub async fn snapshot_without_refs(&self) -> Result<String, Error> {
+        self.plain_snapshot(PLAIN_SNAPSHOT_FUNCTION).await
+    }
+
+    pub async fn snapshot_main(&self, mode: ContentMode) -> Result<String, Error> {
+        let function = match mode {
+            ContentMode::Full => PLAIN_SNAPSHOT_FUNCTION,
+            ContentMode::Main => MAIN_SNAPSHOT_FUNCTION,
+        };
+
+        self.plain_snapshot(function).await
+    }
+
+    async fn plain_snapshot(&self, function: &str) -> Result<String, Error> {
         let main = self.state.main_frame();
-        let (_, mut remote) = self
-            .call_injected(&main, PLAIN_SNAPSHOT_FUNCTION, &[], true)
-            .await?;
+        let (_, mut remote) = self.call_injected(&main, function, &[], true).await?;
         let text: String =
             serde_json::from_value(remote["value"].take()).map_err(|error| Error::Internal {
                 message: format!("unexpected snapshot: {error}"),

@@ -10,7 +10,7 @@ use brr_core::{
     Artifact, ArtifactId, ArtifactKind, Error, EventData, MS_PER_DAY, Paths, ProfileId, Settings,
     SweepCounts, now_ms,
 };
-use brr_store::{artifact, instance, retention};
+use brr_store::{artifact, instance, mcp_call, oauth, retention};
 use schemars::JsonSchema;
 use serde::Serialize;
 use tokio::{sync::Mutex, task, time};
@@ -43,6 +43,7 @@ const KIND_BUILD: &str = "build";
 const KIND_EXTENSION: &str = "extension";
 const KIND_EVENTS: &str = "events";
 const KIND_CAPTCHA_SOLVES: &str = "captcha_solves";
+const KIND_MCP_CALLS: &str = "mcp_calls";
 const NO_PROFILE: &str = "no profile";
 
 static SWEEPING: Mutex<()> = Mutex::const_new(());
@@ -65,6 +66,7 @@ pub enum SweepRule {
     UnusedExtensions,
     EventsAge,
     CaptchaSolvesAge,
+    McpCallsAge,
 }
 
 #[derive(Serialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
@@ -84,6 +86,7 @@ pub struct SweepReport {
 struct Plan {
     groups: Vec<SweepGroup>,
     events: u32,
+    mcp_calls: u32,
 }
 
 // Held weakly: a strong reference would keep the daemon lock after the last owner drops the App.
@@ -115,6 +118,11 @@ pub async fn sweep_at(app: &Arc<App>, now: i64, dry_run: bool) -> Result<SweepRe
     };
     // A preview changes nothing, so it announces nothing.
     if !dry_run {
+        // Housekeeping with nothing to preview: expired codes and tokens, clients never granted.
+        let oauth_rows = app.store.run(move |c| oauth::sweep(c, now)).await?;
+        if oauth_rows > 0 {
+            info!(oauth_rows, "stale oauth rows deleted");
+        }
         app.events
             .publish(EventData::SweepCompleted {
                 dry_run,
@@ -248,12 +256,14 @@ async fn plan_with(app: &Arc<App>, settings: &Settings, now: i64) -> Result<Plan
     );
 
     let cutoff = now - i64::from(retention.events_days) * MS_PER_DAY;
-    let (events, solves) = app
+    let mcp_cutoff = now - i64::from(retention.mcp_calls_days) * MS_PER_DAY;
+    let (events, solves, mcp_calls) = app
         .store
         .run(move |c| {
             Ok((
                 retention::events_before(c, cutoff)?,
                 retention::captcha_solves_before(c, cutoff)?,
+                mcp_call::count_before(c, mcp_cutoff)?,
             ))
         })
         .await?;
@@ -277,8 +287,26 @@ async fn plan_with(app: &Arc<App>, settings: &Settings, now: i64) -> Result<Plan
         SweepRule::CaptchaSolvesAge,
         by_age(KIND_CAPTCHA_SOLVES, solves, "captcha solves").unwrap_or_default(),
     );
+    let mcp_items = if mcp_calls > 0 {
+        vec![SweepItem {
+            kind: KIND_MCP_CALLS.to_owned(),
+            id: format!("{CUTOFF_PREFIX}{mcp_cutoff}"),
+            label: format!(
+                "{mcp_calls} mcp calls older than {} days",
+                retention.mcp_calls_days
+            ),
+            bytes: 0,
+        }]
+    } else {
+        Vec::new()
+    };
+    push(&mut groups, SweepRule::McpCallsAge, mcp_items);
 
-    Ok(Plan { groups, events })
+    Ok(Plan {
+        groups,
+        events,
+        mcp_calls,
+    })
 }
 
 // None once every row has been read; `after` is the last row of the previous page.
@@ -394,6 +422,7 @@ async fn execute(app: &Arc<App>, groups: &[SweepGroup]) -> Result<(SweepCounts, 
         extensions: 0,
         events: 0,
         backups: 0,
+        mcp_calls: 0,
     };
     let mut freed = 0;
 
@@ -442,6 +471,13 @@ async fn execute(app: &Arc<App>, groups: &[SweepGroup]) -> Result<(SweepCounts, 
                 let cutoff = cutoff_of(&group.items[0])?;
                 app.store
                     .run(move |c| retention::delete_captcha_solves_before(c, cutoff))
+                    .await?;
+            }
+            SweepRule::McpCallsAge => {
+                let cutoff = cutoff_of(&group.items[0])?;
+                deleted.mcp_calls = app
+                    .store
+                    .run(move |c| mcp_call::delete_before(c, cutoff))
                     .await?;
             }
         }
@@ -521,6 +557,7 @@ fn counts(planned: &Plan) -> SweepCounts {
         extensions: in_rules(&[SweepRule::UnusedExtensions]),
         events: planned.events,
         backups: 0,
+        mcp_calls: planned.mcp_calls,
     }
 }
 

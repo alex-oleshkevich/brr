@@ -119,6 +119,7 @@ fn request(profile: &Profile) -> LaunchRequest {
         priority: 5,
         admission: AdmissionMode::Queue,
         force: false,
+        on_created: None,
     }
 }
 
@@ -226,6 +227,8 @@ async fn reconcile_kills_marked_browser_processes() {
         network_buffer: 1000,
         camoufox: None,
         sandbox: None,
+        fingerprint_seed: None,
+        passkeys: Vec::new(),
     })
     .await
     .unwrap();

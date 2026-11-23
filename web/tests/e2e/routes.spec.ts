@@ -9,7 +9,7 @@ const VIEWPORTS = [
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 const BUILTIN_TEMPLATE = 'chromium-headless';
 const MAX_FILLED_BUTTONS = 3;
-const SETTINGS_SECTIONS = ['general', 'proxies', 'captcha', 'resources', 'logins', 'sandbox', 'hosts', 'capacity', 'storage', 'agents', 'updates'];
+const SETTINGS_SECTIONS = ['general', 'proxies', 'captcha', 'resources', 'logins', 'sandbox', 'hosts', 'capacity', 'storage', 'agents', 'web', 'updates'];
 
 const ROUTES = [
   '/',
@@ -18,6 +18,7 @@ const ROUTES = [
   '/history',
   '/history?tab=activity',
   '/history?tab=files',
+  '/history?tab=agent-calls',
   '/history/:run',
   '/profiles',
   '/profiles/:profile',

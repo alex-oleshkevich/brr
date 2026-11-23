@@ -28,6 +28,8 @@ use common::{KillOnDrop, add_profile, chrome_app, ctx, events_of};
 const PROFILE: &str = "p";
 const LOGIN_PATH: &str = "/login";
 const STICKY_PATH: &str = "/sticky";
+const ELSEWHERE_PATH: &str = "/elsewhere";
+const MARKER: &str = "kept";
 const USERNAME: &str = "u1";
 const STICKY_USERNAME: &str = "u2";
 const PASSWORD: &str = "S3cret-pw-9";
@@ -75,6 +77,7 @@ async fn serve(hop_to: String) -> (String, Site) {
             post(async move || Html(format!("<script>location.href='{hop_to}/pass'</script>"))),
         )
         .route("/login", get(async || Html(STEP_USER)))
+        .route(ELSEWHERE_PATH, get(async || Html(STEP_USER)))
         .route("/sticky", get(async || Html(STICKY)))
         .route(
             "/user",
@@ -359,6 +362,52 @@ async fn pinned_fill_refuses_another_origin() {
     page.fill_pinned(&target, PASSWORD, NAVIGATE_TIMEOUT, &f.other_origin)
         .await
         .unwrap();
+}
+
+// The form already open on the site is filled where it is, and with submit off nothing is sent.
+#[tokio::test]
+async fn fills_open_form_without_submit() {
+    let Some(f) = fixture().await else { return };
+    let created = credential(&f, PASSWORD, false, true, LOGIN_PATH).await;
+    f.app
+        .instances
+        .navigate(
+            &f.instance_id,
+            &f.tab.id,
+            format!("{}{ELSEWHERE_PATH}", f.origin),
+            WaitUntil::Load,
+            NAVIGATE_TIMEOUT,
+        )
+        .await
+        .unwrap();
+    let expression = format!("window.marker = '{MARKER}'");
+    call(
+        &f,
+        "tab.evaluate",
+        json!({"tab_id": f.tab.id, "expression": expression}),
+    )
+    .await
+    .unwrap();
+
+    let done = call(
+        &f,
+        "tab.login",
+        json!({"tab_id": f.tab.id, "credential_id": created["id"], "submit": false}),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(done["steps"], 1);
+    assert!(done["url"].as_str().unwrap().ends_with(ELSEWHERE_PATH));
+    let page = call(
+        &f,
+        "tab.evaluate",
+        json!({"tab_id": f.tab.id, "expression": "[window.marker, document.querySelector('#u').value]"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(page["result"], json!([MARKER, USERNAME]));
+    assert_eq!(f.site.lock().unwrap().username, None);
 }
 
 #[derive(Clone, Default)]

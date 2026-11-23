@@ -25,8 +25,9 @@
     interactive,
     title = '',
     focused = false,
+    fill = false,
     status = $bindable('connecting'),
-  }: { tabId: string; interactive: boolean; title?: string; focused?: boolean; status?: Status } = $props();
+  }: { tabId: string; interactive: boolean; title?: string; focused?: boolean; fill?: boolean; status?: Status } = $props();
 
   const RETRY_DELAYS_MS = [1000, 2000, 4000, 4000, 4000];
   const MULTI_CLICK_MS = 500;
@@ -310,7 +311,7 @@
     {#snippet action()}<Button onclick={() => attempt++}>Retry</Button>{/snippet}
   </EmptyState>
 {:else}
-  <div class="live">
+  <div class="live" class:fill>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
       class="frame"
@@ -383,6 +384,12 @@
     /* The frame is a picture of someone else's page: no selection, no drag, no touch scrolling. */
     user-select: none;
     touch-action: none;
+  }
+
+  .fill .frame {
+    width: min(100%, calc((100vh - 4rem) * var(--aspect)));
+    border: 0;
+    border-radius: 0;
   }
 
   .frame:focus-within {

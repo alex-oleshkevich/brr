@@ -7,7 +7,8 @@ use std::{
 use brr_bitwarden::{self as bitwarden, Credentials, ItemSummary, Login, Vault};
 use brr_core::{
     BitwardenItem, BitwardenStatus, Credential, CredentialId, CredentialSelectors,
-    CredentialSource, Error, EventData, Secret, now_ms, site_origin,
+    CredentialSource, Error, EventData, Passkey, PasskeyInfo, ProfileId, Secret, now_ms,
+    site_origin,
 };
 use brr_store::{credential, secret};
 use serde_json::Value;
@@ -96,14 +97,18 @@ impl Bitwarden {
         });
     }
 
-    // For display only: the username and TOTP flag the last sync holds for a linked item.
-    pub fn summary(&self, item_id: &str) -> (String, bool) {
+    // For display only: the username, TOTP flag and passkeys the last sync holds for a linked item.
+    pub fn summary(&self, item_id: &str) -> (String, bool, Vec<PasskeyInfo>) {
         self.read()
             .items
             .iter()
             .find(|item| item.id == item_id)
             .map_or_else(Default::default, |item| {
-                (item.username.clone().unwrap_or_default(), item.has_totp)
+                (
+                    item.username.clone().unwrap_or_default(),
+                    item.has_totp,
+                    item.passkeys.clone(),
+                )
             })
     }
 
@@ -252,6 +257,7 @@ pub async fn items(app: &App, query: Option<&str>) -> Result<Vec<BitwardenItem>,
             uris: item.uris.clone(),
             username: item.username.clone().unwrap_or_default(),
             has_totp: item.has_totp,
+            passkeys: item.passkeys.clone(),
             linked: linked.get(&item.id).copied(),
         })
         .collect())
@@ -343,6 +349,57 @@ pub fn login(app: &App, item_id: &str) -> Result<Login, Error> {
     vault
         .login(item_id)
         .map_err(|error| to_error(error, &app.settings().bitwarden.server_url))
+}
+
+// Every passkey of the Bitwarden items linked to the Profile, decrypted from the last sync. A
+// locked vault or an item that fails leaves its passkeys out, never the launch.
+pub async fn passkeys(app: &App, profile_id: ProfileId) -> Vec<Passkey> {
+    let linked = app
+        .store
+        .run(move |c| {
+            let mut linked = Vec::new();
+            for row in credential::all(c)? {
+                if let Some(item_id) = row.bitwarden_item_id
+                    && row.source == CredentialSource::Bitwarden
+                    && credential::is_linked(c, &row.id, &profile_id)?
+                {
+                    linked.push((row.id, item_id));
+                }
+            }
+
+            Ok(linked)
+        })
+        .await;
+    let linked = match linked {
+        Ok(linked) => linked,
+        Err(error) => {
+            warn!(%error, %profile_id, "passkeys left out: the linked credentials were not read");
+            return Vec::new();
+        }
+    };
+
+    let server_url = app.settings().bitwarden.server_url.clone();
+    let state = app.bitwarden.read();
+    let mut passkeys = Vec::new();
+    for (credential_id, item_id) in linked {
+        let found = state
+            .vault
+            .as_ref()
+            .ok_or(Error::BitwardenLocked)
+            .and_then(|vault| {
+                vault
+                    .passkeys(&item_id)
+                    .map_err(|error| to_error(error, &server_url))
+            });
+        match found {
+            Ok(found) => passkeys.extend(found),
+            Err(error) => {
+                warn!(%error, %profile_id, %credential_id, "passkeys of a linked Bitwarden item left out");
+            }
+        }
+    }
+
+    passkeys
 }
 
 // Ok(false): not connected, nothing to open.

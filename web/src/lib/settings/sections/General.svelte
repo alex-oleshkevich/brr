@@ -41,7 +41,7 @@
   };
   const checkLabel = (name: string) => CHECK_LABELS[name] ?? name.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
 
-  const form = new SettingsForm(['server.bind', 'server.socket']);
+  const form = new SettingsForm(['server.bind', 'server.socket', 'server.public_url', 'server.extension_id']);
   const info = liveQuery(() => unwrap(api.GET('/v1/system/info')), { kinds: [] });
 
   let checks = $state<DoctorCheck[] | null>(null);
@@ -132,9 +132,11 @@
     {:else}
       <Input id="server-bind" name="server.bind" label="Listen address" bind:value={form.values['server.bind']} readonly={form.isEnv('server.bind')} badge={form.badge('server.bind')} hint={form.hint('server.bind', `Where brr accepts connections, as host:port. ${RESTART_HINT}`)} error={form.error('server.bind')} />
       {#if exposed}
-        <p class="warning">Anyone who can reach this address can control brr. brr has no authentication (ADR 0002).</p>
+        <p class="warning">Anyone who can reach this address can control brr unless an operator key is set (ADR 0007).</p>
       {/if}
       <Input id="server-socket" name="server.socket" label="Unix socket" bind:value={form.values['server.socket']} readonly={form.isEnv('server.socket')} badge={form.badge('server.socket')} hint={form.hint('server.socket', `Optional path of a Unix socket to listen on. ${RESTART_HINT}`)} error={form.error('server.socket')} />
+      <Input id="server-public-url" name="server.public_url" label="Public URL" bind:value={form.values['server.public_url']} readonly={form.isEnv('server.public_url')} badge={form.badge('server.public_url')} hint={form.hint('server.public_url', `The address other machines use, such as https://brr.example.com. Needs an operator key. ${RESTART_HINT}`)} error={form.error('server.public_url')} />
+      <Input id="server-extension-id" name="server.extension_id" label="Companion extension ID" bind:value={form.values['server.extension_id']} readonly={form.isEnv('server.extension_id')} badge={form.badge('server.extension_id')} hint={form.hint('server.extension_id', `The only extension allowed to connect over the network. ${RESTART_HINT}`)} error={form.error('server.extension_id')} />
       <fieldset class="vault" name="vault.key_source"><KeyValue items={[{ label: 'Vault key source', value: form.settings?.vault.key_source ?? 'Not set yet' }]} /></fieldset>
     {/if}
   </Disclosure>
@@ -146,13 +148,14 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-6);
+    --kv-label: 220px;
   }
 
   .field {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    align-items: flex-start;
+    align-items: stretch;
   }
 
   .vault {
@@ -203,8 +206,14 @@
 
   .checks li {
     display: grid;
-    grid-template-columns: 180px 1fr;
+    grid-template-columns: var(--kv-label) minmax(0, 1fr);
+    gap: var(--space-4);
     align-items: baseline;
-    gap: var(--space-3);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .checks li:last-child {
+    border-bottom: 0;
   }
 </style>

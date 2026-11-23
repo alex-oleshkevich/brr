@@ -62,6 +62,8 @@ pub async fn gate(app: &Arc<App>, build: &Build, assets: &Assets) -> Result<Gate
             addons: Vec::new(),
         }),
         sandbox: None,
+        fingerprint_seed: None,
+        passkeys: Vec::new(),
     };
 
     let report = run_compat(spec).await;

@@ -4,9 +4,10 @@
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
-  import { api, unwrap } from '$lib/api/client';
+  import { page } from '$app/state';
   import { events } from '$lib/api/events.svelte';
   import { startSession } from '$lib/api/session';
+  import { auth } from '$lib/auth.svelte';
   import { nav } from '$lib/nav';
   import SettingsDialog from '$lib/settings/SettingsDialog.svelte';
   import { theme } from '$lib/theme.svelte';
@@ -26,9 +27,14 @@
 
   let { children }: { children: Snippet } = $props();
 
+  // The standalone live viewer is the page alone: no navigation, no panels.
+  const bare = $derived(page.route.id === '/browsers/[id]/view');
+  // The sign-in page is shown before any session exists, so it makes no API calls at all.
+  const login = $derived(page.route.id === '/login');
+
   let status = $state<'starting' | 'ready' | 'failed'>('starting');
   let version = $state<string>();
-  let drawer: HTMLDialogElement;
+  let drawer = $state<HTMLDialogElement>();
   let drawerOpen = $state(false);
 
   async function start() {
@@ -42,26 +48,40 @@
     status = 'ready';
     events.connect();
     void notifications.start();
-    version = (await unwrap(api.GET('/v1/system/info')).catch(() => undefined))?.version;
+    version = (await auth.load().catch(() => undefined))?.version;
   }
 
   onMount(() => {
-    void theme.init().then(start);
+    if (!login) void theme.init().then(start);
   });
 
   afterNavigate(() => drawer?.open && drawer.close());
 </script>
 
+{#if login}
+  <main id="main">{@render children()}</main>
+{:else if bare}
+  <main id="main">
+    {#if status === 'ready'}
+      {@render children()}
+    {:else if status === 'failed'}
+      <EmptyState tone="danger" title="Can't reach the brr daemon" description="Start it with brr daemon start, then retry.">
+        {#snippet action()}<Button variant="primary" onclick={start}>Retry</Button>{/snippet}
+      </EmptyState>
+    {/if}
+  </main>
+{:else}
 <a class="skip" href="#main">Skip to content</a>
 
 <div class="shell">
   <div class="static-sidebar"><Sidebar items={nav} {version} /></div>
 
   <div class="column">
-    <Topbar menuExpanded={drawerOpen} onmenu={() => drawer.showModal()}>
+    <Topbar menuExpanded={drawerOpen} onmenu={() => drawer?.showModal()}>
       {#if status === 'ready'}<CapacityPill />{/if}
       <NotificationBell />
       <ThemeToggle />
+      {#if auth.enabled}<Button variant="ghost" size="sm" onclick={() => auth.signOut()}>Sign out</Button>{/if}
     </Topbar>
 
     {#if status === 'ready'}
@@ -100,12 +120,13 @@
   aria-label="Navigation"
   bind:this={drawer}
   onclose={() => (drawerOpen = false)}
-  onclick={(e) => e.target === drawer && drawer.close()}
+  onclick={(e) => e.target === drawer && drawer?.close()}
 >
   <Sidebar items={nav} {version} />
 </dialog>
+{/if}
 
-{#if status === 'ready'}<SettingsDialog />{/if}
+{#if status === 'ready' && !login}<SettingsDialog />{/if}
 <Toaster />
 <ConfirmHost />
 
