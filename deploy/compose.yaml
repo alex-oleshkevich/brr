@@ -6,6 +6,8 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     image: brr:{{date "20060102-150405"}}
+    # The cluster has more machines now; the brr-data volume and docker group 988 belong to this one.
+    x-machines: machine-ckni
     shm_size: 1gb
     # 988 is the host's docker group: brr starts each browser in its own container (sandbox.mode docker).
     user: "1000:988"

@@ -618,3 +618,43 @@ async fn launch_without_restore_opens_the_start_page() {
     .await;
     drop(browsers);
 }
+
+const REFUSED_URL: &str = "http://127.0.0.1:1/";
+
+#[tokio::test]
+async fn launch_survives_a_restored_page_that_does_not_load() {
+    let Some(chrome) = chrome() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::start(boot(dir.path(), &[])).await.unwrap();
+    let build_id = register_build(&app, &chrome).await;
+    let browsers = KillOnDrop::new(&app, Vec::new());
+    let profile = add_persistent_profile(&app, build_id, ProfileSettings::default()).await;
+    let id = profile.id;
+    let urls = vec![REFUSED_URL.to_owned()];
+    app.store
+        .run(move |c| profile::set_last_tabs(c, &id, &urls))
+        .await
+        .unwrap();
+    let client = rest_client(&app, "a").await;
+
+    let launched = launch(&browsers, &app, &client, json!({"profile": profile.name})).await;
+    let instance_id: InstanceId = field(&launched["instance"], "id");
+    call(
+        &app,
+        &client,
+        "instance.stop",
+        json!({"instance_id": instance_id}),
+    )
+    .await
+    .unwrap();
+
+    let requested = call(
+        &app,
+        &client,
+        "instance.launch",
+        json!({"profile": profile.name, "url": REFUSED_URL}),
+    )
+    .await;
+    assert!(matches!(requested, Err(Error::NavigationFailed { .. })));
+    drop(browsers);
+}

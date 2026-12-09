@@ -392,6 +392,9 @@ fn launch(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
             .unwrap_or(defaults.priority);
 
         let exclusive = input.exclusive.unwrap_or(profile.settings.exclusive);
+        // A page the caller asked for must load; a restored or start page that no longer does must
+        // not make the Profile unlaunchable.
+        let requested = input.url.is_some();
         let mut urls = match input.url {
             Some(url) => vec![url],
             None if profile.settings.restore_tabs && !last_tabs.is_empty() => last_tabs,
@@ -412,7 +415,7 @@ fn launch(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
 
         let (launched, first_tab) = ctx.app.instances.launch(&ctx.app, request).await?;
         let (lease, instance_lease) =
-            match settle_launch(&ctx, &launched, &first_tab, exclusive, first_url).await {
+            match settle_launch(&ctx, &launched, &first_tab, exclusive, first_url, requested).await {
                 Ok(leases) => leases,
                 Err(error) => {
                     let stopped = ctx
@@ -449,6 +452,7 @@ async fn settle_launch(
     first_tab: &Tab,
     exclusive: bool,
     url: Option<String>,
+    requested: bool,
 ) -> Result<(Lease, Option<Lease>), Error> {
     let lease = ctx
         .app
@@ -468,7 +472,8 @@ async fn settle_launch(
     };
 
     if let Some(url) = url {
-        ctx.app
+        let navigated = ctx
+            .app
             .instances
             .navigate(
                 &launched.id,
@@ -477,7 +482,14 @@ async fn settle_launch(
                 WaitUntil::Load,
                 Duration::from_millis(DEFAULT_NAVIGATE_TIMEOUT_MS),
             )
-            .await?;
+            .await;
+        if let Err(error) = navigated {
+            if requested {
+                return Err(error);
+            }
+
+            tracing::warn!(instance_id = %launched.id, %error, "first page not loaded");
+        }
     }
     ctx.app
         .clients
