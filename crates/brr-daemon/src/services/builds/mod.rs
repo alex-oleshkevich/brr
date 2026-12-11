@@ -50,7 +50,7 @@ pub fn ensure_installable(source: BuildSource) -> Result<(), Error> {
     Err(Error::InvalidArgument {
         field: "source".to_string(),
         message: format!(
-            "source {source} cannot be installed here; supported: cft, headless_shell, ungoogled, fingerprint_chromium, brave, edge, camoufox"
+            "source {source} cannot be installed here; supported: chrome, cft, headless_shell, ungoogled, fingerprint_chromium, brave, edge, camoufox"
         ),
     })
 }
@@ -61,6 +61,7 @@ pub fn source_urls(app: &App) -> SourceUrls {
     SourceUrls {
         cft: app.cft_base_url.clone(),
         github_api: settings.builds.github_api.clone(),
+        chrome_repo: settings.builds.chrome_repo.clone(),
         edge_repo: settings.builds.edge_repo.clone(),
     }
 }
@@ -74,6 +75,7 @@ pub fn engine_of(source: BuildSource) -> Engine {
 
 fn display_name(source: BuildSource) -> &'static str {
     match source {
+        BuildSource::Chrome => "Google Chrome",
         BuildSource::Cft => "Chrome for Testing",
         BuildSource::HeadlessShell => "chrome-headless-shell",
         BuildSource::Ungoogled => "ungoogled-chromium",

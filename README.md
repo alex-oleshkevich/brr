@@ -2,7 +2,7 @@
 
 brr is a daemon that installs real browsers, runs them from saved profiles and keeps track of their tabs. You drive it from a terminal, from an AI agent over MCP, from your own code over REST, or from the web UI it serves. It is for people who automate the web and for coding agents that need a real browser, on a laptop or on a Linux server.
 
-- Installs Chromium-family browsers (Chrome for Testing, Chromium, Brave, Edge and others) and Camoufox, a Firefox-based anti-detect browser.
+- Installs Chromium-family browsers (Google Chrome, Chrome for Testing, Chromium, Brave, Edge and others) and Camoufox, a Firefox-based anti-detect browser.
 - Profiles keep cookies, logins and settings between runs, or start fresh each time.
 - Every action is a CLI command, an MCP tool and a REST route.
 - Closes browsers that sit idle and limits how many run at once.
@@ -30,7 +30,7 @@ just install
 ## Quick start
 
 ```sh
-brr build install --source cft          # download Chrome for Testing
+brr build install --source chrome       # download Google Chrome
 brr build list                          # repeat until the build says "installed"
 brr profile create my-first --template chromium-headless
 brr profile launch my-first --url https://example.com

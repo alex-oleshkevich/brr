@@ -11,7 +11,7 @@ use test_case::test_case;
 use tokio::{net::TcpListener, time::Instant};
 
 use super::{
-    Challenge, POLL_INTERVAL, Provider, ProxyTask, Solution, TwoCaptcha, micros, task_json,
+    Challenge, POLL_INTERVAL, Provider, ProxyTask, Solution, TwoCaptcha, micros, solved, task_json,
 };
 use crate::detect::Detected;
 
@@ -87,6 +87,8 @@ fn detected(captcha_type: CaptchaType) -> Detected {
         geetest_version: None,
         image_selector: None,
         input_selector: None,
+        captcha_url: None,
+        user_agent: None,
     }
 }
 
@@ -291,6 +293,45 @@ fn geetest_v4_task() {
     assert_eq!(task["type"], "GeeTestTaskProxyless");
     assert_eq!(task["version"], 4);
     assert_eq!(task["initParameters"], json!({"captcha_id": "captcha-id"}));
+}
+
+#[test]
+fn datadome_task_carries_the_page_identity_and_the_proxy() {
+    let mut datadome = detected(CaptchaType::Datadome);
+    datadome.captcha_url = Some("https://geo.captcha-delivery.com/captcha/?t=fe".into());
+    datadome.user_agent = Some("Mozilla/5.0 Chrome/159.0.0.0".into());
+
+    let task = task_json(&challenge(datadome, Some(socks_proxy()))).unwrap();
+
+    assert_eq!(task["type"], "DataDomeSliderTask");
+    assert_eq!(task["websiteURL"], PAGE_URL);
+    assert_eq!(
+        task["captchaUrl"],
+        "https://geo.captcha-delivery.com/captcha/?t=fe"
+    );
+    assert_eq!(task["userAgent"], "Mozilla/5.0 Chrome/159.0.0.0");
+    assert_eq!(task["proxyAddress"], "1.2.3.4");
+}
+
+#[test]
+fn datadome_without_a_proxy_is_not_sent() {
+    let datadome = detected(CaptchaType::Datadome);
+
+    assert!(matches!(
+        task_json(&challenge(datadome, None)),
+        Err(Error::CaptchaFailed)
+    ));
+}
+
+#[test]
+fn datadome_solution_is_the_cookie() {
+    let result = json!({"solution": {"cookie": "datadome=abc; Path=/"}, "cost": "0.00299"});
+
+    let solved = solved(CaptchaType::Datadome, &result).unwrap();
+
+    assert!(
+        matches!(solved.solution, Solution::Token(cookie) if cookie.expose() == "datadome=abc; Path=/")
+    );
 }
 
 #[test]

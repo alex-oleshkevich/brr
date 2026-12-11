@@ -320,6 +320,7 @@ pub struct ContentSettings {
 pub struct BuildsSettings {
     pub check_at: LocalTime,
     pub github_api: String,
+    pub chrome_repo: String,
     pub edge_repo: String,
 }
 
@@ -587,6 +588,7 @@ impl Default for BuildsSettings {
         BuildsSettings {
             check_at: LocalTime { hour: 4, minute: 0 },
             github_api: "https://api.github.com".to_string(),
+            chrome_repo: "https://dl.google.com/linux/chrome/deb".to_string(),
             edge_repo: "https://packages.microsoft.com/repos/edge".to_string(),
         }
     }

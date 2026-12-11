@@ -303,7 +303,7 @@ impl Instances {
             proxy_id,
             extensions,
             loaded,
-            settings,
+            mut settings,
             camoufox: camoufox_spec,
             sandbox: mut sandbox_spec,
         } = match prepared {
@@ -374,6 +374,14 @@ impl Instances {
             debug!(%instance_id, "passkeys skipped: the build cannot use them");
             Vec::new()
         };
+
+        if build.engine == Engine::Chromium
+            && display == Display::Headless
+            && settings.user_agent.is_none()
+            && build.source != BuildSource::FingerprintChromium
+        {
+            settings.user_agent = Some(normal_user_agent(&build.version));
+        }
 
         let spec = LaunchSpec {
             instance_id,
@@ -1319,6 +1327,20 @@ async fn matching_build(app: &Arc<App>, browser_version: &str) -> Option<BuildId
         .into_iter()
         .find(|build| build.source == BuildSource::System && build.version == version)
         .map(|build| build.id)
+}
+
+// Headless Chromium says HeadlessChrome in its user agent, and sites such as olx.pl and allegro.pl answer that with 403.
+fn normal_user_agent(version: &str) -> String {
+    let major = version.split('.').next().unwrap_or(version);
+    let machine = if cfg!(target_arch = "aarch64") {
+        "aarch64"
+    } else {
+        "x86_64"
+    };
+
+    format!(
+        "Mozilla/5.0 (X11; Linux {machine}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36"
+    )
 }
 
 fn fingerprint_seed(source: BuildSource) -> Option<u32> {

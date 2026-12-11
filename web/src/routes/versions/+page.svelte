@@ -59,7 +59,7 @@
   const isSource = (value: string | null): value is BuildSource => value !== null && (INSTALLABLE_SOURCES as string[]).includes(value);
 
   let tab = $state(page.url.searchParams.get('tab') === 'available' ? 'available' : 'installed');
-  let source = $state<BuildSource>(isSource(page.url.searchParams.get('source')) ? (page.url.searchParams.get('source') as BuildSource) : 'cft');
+  let source = $state<BuildSource>(isSource(page.url.searchParams.get('source')) ? (page.url.searchParams.get('source') as BuildSource) : 'chrome');
   let installingOpen = $state(false);
   let detecting = $state(false);
   let progress = $state<Record<string, { bytes: number; total: number | null; extracting: boolean }>>({});
@@ -111,7 +111,7 @@
 
   const installedKeys = $derived(new Set((list.data ?? []).map((b) => `${b.source}:${b.version}`)));
 
-  // A channel reference is labelled "cft:stable" or "camoufox:latest-compatible"; show only the channel, in words.
+  // A channel reference is labelled "chrome:stable" or "camoufox:latest-compatible"; show only the channel, in words.
   function channelName(label: string): string {
     const name = label.slice(label.indexOf(':') + 1).replace(/-/g, ' ');
     return name[0].toUpperCase() + name.slice(1);
@@ -124,7 +124,7 @@
   type Usage = { channels: string[]; templates: string[]; profiles: string[]; runs: number };
 
   // Pinned or channel-resolved: a Template or Profile uses the build when its choice resolves to it,
-  // such as Chrome for Testing falling back to a detected system browser.
+  // such as Google Chrome falling back to a detected system browser.
   function usage(build: BuildView): Usage {
     const all = list.data ?? [];
     const resolves = (choice: components['schemas']['ProfileSettings']['build']) => {
@@ -248,7 +248,7 @@
         loading={list.loading}
         error={list.error}
         onretry={() => list.reload()}
-        empty={{ icon: 'package', title: 'No browser versions yet', description: 'Detect the browsers on this computer or install Chrome for Testing.' }}
+        empty={{ icon: 'package', title: 'No browser versions yet', description: 'Detect the browsers on this computer or install Google Chrome.' }}
       >
         {#snippet row(build: BuildView)}
           <td class="wrap">

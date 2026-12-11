@@ -43,7 +43,7 @@ volume; without the key file the stored Credentials cannot be decrypted. Config,
 ## Builds inside the container
 
 Debian's `chromium` is installed, so `POST /v1/builds/detect` (or `brr build detect`) registers it as a system Build on
-both architectures and the container works offline. Chrome for Testing and Camoufox install on demand into
+both architectures and the container works offline. Google Chrome, Chrome for Testing and Camoufox install on demand into
 `/data`; the Camoufox runtime libraries are already in the image. The image carries no Rust toolchain.
 
 ## Checks
@@ -64,7 +64,7 @@ own containers.
   `gcc-aarch64-linux-gnu` (rusqlite's bundled SQLite and zstd compile C) and
   `rustup target add aarch64-unknown-linux-gnu`; it exits 2 with that hint otherwise.
 - Build availability on arm64: Chrome for Testing publishes arm64 only from 153, so older pins fail with
-  `BuildMissing`; fingerprint-chromium and Edge are unavailable; ungoogled-chromium portable, Camoufox and Debian's
+  `BuildMissing`; fingerprint-chromium and Edge are unavailable; ungoogled-chromium portable, Google Chrome, Camoufox and Debian's
   chromium work.
 
 ## Licenses

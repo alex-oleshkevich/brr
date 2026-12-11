@@ -43,6 +43,7 @@
     turnstile: 'Turnstile',
     funcaptcha: 'FunCaptcha',
     geetest: 'GeeTest',
+    datadome: 'DataDome',
     image: 'Image',
   };
 

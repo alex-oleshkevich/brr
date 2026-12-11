@@ -15,6 +15,7 @@ const SECRET_ON_PAGE_HELP: &str =
     "evaluate is disabled on a page holding a filled secret; navigate first";
 const LOGIN_RUNNING_HELP: &str = "evaluate is disabled while a login runs; retry when it ends";
 const URL_EXPRESSION: &str = "location.href";
+const WORLD_GONE_MESSAGE: &str = "Cannot find context with specified id";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Link {
@@ -111,6 +112,14 @@ impl Page {
 
     // The main frame's utility world: the page's own scripts cannot reach or tamper with it.
     pub async fn evaluate_utility(&self, expression: &str) -> Result<Value, Error> {
+        // A navigation can commit between creating the world and evaluating in it; Chrome then drops the world.
+        match self.evaluate_in_new_world(expression).await {
+            Err(error) if world_gone(&error) => self.evaluate_in_new_world(expression).await,
+            evaluated => evaluated,
+        }
+    }
+
+    async fn evaluate_in_new_world(&self, expression: &str) -> Result<Value, Error> {
         let frame_id = self.state.main_frame();
         let session_id = self.session.main_session();
         let context_id = self
@@ -212,4 +221,8 @@ fn decode<T: for<'de> Deserialize<'de>>(value: Value) -> Result<T, Error> {
     serde_json::from_value(value).map_err(|error| Error::Internal {
         message: format!("unexpected page answer: {error}"),
     })
+}
+
+pub(super) fn world_gone(error: &Error) -> bool {
+    matches!(error, Error::Internal { message } if message.contains(WORLD_GONE_MESSAGE))
 }

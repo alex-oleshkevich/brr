@@ -23,6 +23,8 @@ pub struct Detected {
     pub geetest_version: Option<u8>,
     pub image_selector: Option<String>,
     pub input_selector: Option<String>,
+    pub captcha_url: Option<String>,
+    pub user_agent: Option<String>,
 }
 
 pub fn parse_detected(value: Value) -> Result<Option<Detected>, Error> {

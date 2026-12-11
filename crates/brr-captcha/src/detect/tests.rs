@@ -103,6 +103,17 @@ fn detect_js_in_chrome() {
     assert_eq!(empty_turnstile["type"], "turnstile");
     assert_eq!(empty_turnstile["sitekey"], Value::Null);
 
+    let datadome = detect_in_chrome(
+        &chrome,
+        r#"<iframe src="https://geo.captcha-delivery.com/captcha/?cid=C&t=fe"></iframe>"#,
+    );
+    assert_eq!(datadome["type"], "datadome");
+    assert_eq!(
+        datadome["captcha_url"],
+        "https://geo.captcha-delivery.com/captcha/?cid=C&t=fe"
+    );
+    assert!(datadome["user_agent"].as_str().unwrap().contains("Chrome/"));
+
     assert_eq!(
         detect_in_chrome(&chrome, "<p>nothing here</p>"),
         Value::Null

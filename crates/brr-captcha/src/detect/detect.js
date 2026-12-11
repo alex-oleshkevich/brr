@@ -36,6 +36,8 @@
         geetest_version: null,
         image_selector: null,
         input_selector: null,
+        captcha_url: null,
+        user_agent: null,
       },
       fields,
     );
@@ -150,6 +152,12 @@
     return null;
   };
 
+  const datadome = () => {
+    const frame = frames.find((url) => /^https:\/\/geo\.captcha-delivery\.com\/(captcha|interstitial)\//.test(url));
+    if (!frame) return null;
+    return found('datadome', { captcha_url: cap(frame), user_agent: cap(navigator.userAgent) });
+  };
+
   const image = () => {
     const img = Array.from(document.querySelectorAll('img')).find(
       (el) => visible(el) && /captcha/i.test([el.getAttribute('src'), el.id, el.className, el.getAttribute('alt')].join(' ')),
@@ -167,7 +175,7 @@
     return found('image', { image_selector: imageSelector, input_selector: inputSelector });
   };
 
-  for (const detect of [recaptchaV2, recaptchaV3, hcaptcha, turnstile, funcaptcha, geetest, image]) {
+  for (const detect of [recaptchaV2, recaptchaV3, hcaptcha, turnstile, funcaptcha, geetest, datadome, image]) {
     const result = detect();
     if (result) return result;
   }

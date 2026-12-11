@@ -230,7 +230,7 @@ fn get(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
 fn available(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
     async move {
         let input: AvailableInput = parse(input)?;
-        let source = input.source.unwrap_or(BuildSource::Cft);
+        let source = input.source.unwrap_or(BuildSource::Chrome);
         ensure_installable(source)?;
 
         let available = available_builds(&ctx.app.http, &source_urls(&ctx.app), source).await?;

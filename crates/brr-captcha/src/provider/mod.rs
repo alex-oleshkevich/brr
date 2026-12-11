@@ -255,6 +255,11 @@ fn task_json(challenge: &Challenge) -> Result<Value, Error> {
         CaptchaType::RecaptchaV3 | CaptchaType::Image => None,
         _ => challenge.proxy.as_ref(),
     };
+    // DataDome ties its cookie to the solving IP, and 2captcha has no proxyless task for it
+    if captcha_type == CaptchaType::Datadome && proxy.is_none() {
+        tracing::info!(provider = PROVIDER_NAME, "datadome needs a proxy");
+        return Err(Error::CaptchaFailed);
+    }
     let proxyless = if proxy.is_some() { "" } else { "Proxyless" };
     let mut task = Map::new();
 
@@ -315,6 +320,12 @@ fn task_json(challenge: &Challenge) -> Result<Value, Error> {
             }
             format!("GeeTestTask{proxyless}")
         }
+        CaptchaType::Datadome => {
+            task.insert("websiteURL".into(), json!(challenge.page_url));
+            task.insert("captchaUrl".into(), json!(detected.captcha_url));
+            task.insert("userAgent".into(), json!(detected.user_agent));
+            "DataDomeSliderTask".into()
+        }
         CaptchaType::Image => {
             let Some(png) = &challenge.image_png else {
                 tracing::info!(
@@ -366,6 +377,7 @@ fn solved(captcha_type: CaptchaType, result: &Value) -> Result<Solved, Error> {
             text("gRecaptchaResponse").map(Solution::Token)
         }
         CaptchaType::Turnstile | CaptchaType::Funcaptcha => text("token").map(Solution::Token),
+        CaptchaType::Datadome => text("cookie").map(Solution::Token),
         CaptchaType::Geetest => solution
             .is_object()
             .then(|| Solution::Geetest(solution.clone())),

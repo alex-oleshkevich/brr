@@ -70,7 +70,8 @@ fn spec(source: BuildSource, arch: &str) -> Option<(&'static str, &'static str)>
         (BuildSource::Brave, "aarch64") => Some((BRAVE, "-linux-arm64.zip")),
         (BuildSource::Ungoogled | BuildSource::FingerprintChromium | BuildSource::Brave, _)
         | (
-            BuildSource::Cft
+            BuildSource::Chrome
+            | BuildSource::Cft
             | BuildSource::HeadlessShell
             | BuildSource::Edge
             | BuildSource::System

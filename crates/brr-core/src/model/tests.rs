@@ -18,9 +18,10 @@ fn invalid_field(settings: &ProfileSettings) -> Option<String> {
 
 #[test]
 fn m1_template_settings_still_decode() {
-    let settings: ProfileSettings =
-        serde_json::from_value(json!({"build": {"channel": "cft:stable"}, "display": "headless"}))
-            .unwrap();
+    let settings: ProfileSettings = serde_json::from_value(
+        json!({"build": {"channel": "chrome:stable"}, "display": "headless"}),
+    )
+    .unwrap();
 
     assert_eq!(settings.webrtc, WebRtcPolicy::Default);
     assert!(settings.prefs.is_empty());

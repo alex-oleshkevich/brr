@@ -16,10 +16,12 @@ fn unreachable_urls() -> SourceUrls {
     SourceUrls {
         cft: UNREACHABLE.into(),
         github_api: UNREACHABLE.into(),
+        chrome_repo: UNREACHABLE.into(),
         edge_repo: UNREACHABLE.into(),
     }
 }
 
+#[test_case(BuildSource::Chrome, &["stable"])]
 #[test_case(BuildSource::Cft, &["stable", "beta", "dev", "canary"])]
 #[test_case(BuildSource::HeadlessShell, &["stable", "beta", "dev", "canary"])]
 #[test_case(BuildSource::Brave, &["stable"])]

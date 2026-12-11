@@ -68,7 +68,7 @@ macro_rules! enums {
 enums! {
     Engine { Chromium, Camoufox }
     Capability { Pdf, Mhtml, Screencast, UnpackedExtensions, Har, RequestInterception, FingerprintConfig, Passkeys }
-    BuildSource { Cft, HeadlessShell, Ungoogled, FingerprintChromium, Brave, Edge, System, Camoufox }
+    BuildSource { Chrome, Cft, HeadlessShell, Ungoogled, FingerprintChromium, Brave, Edge, System, Camoufox }
     BuildState { Installing, Installed, Failed, Registered }
     InstallPhase { Downloading, Extracting }
     Display { Headless, Visible, Virtual }
@@ -98,7 +98,7 @@ enums! {
     BuildRefKind { Profile, Template, Channel, Instance }
     CookieFormat { Json, Netscape }
     PasswordCsvFormat { Chrome, Firefox }
-    CaptchaType { RecaptchaV2, RecaptchaV3, Hcaptcha, Turnstile, Funcaptcha, Geetest, Image }
+    CaptchaType { RecaptchaV2, RecaptchaV3, Hcaptcha, Turnstile, Funcaptcha, Geetest, Datadome, Image }
     CaptchaResult { Solved, Failed }
 }
 
@@ -158,7 +158,8 @@ impl Capability {
 }
 
 impl BuildSource {
-    const ALL: [BuildSource; 8] = [
+    const ALL: [BuildSource; 9] = [
+        BuildSource::Chrome,
         BuildSource::Cft,
         BuildSource::HeadlessShell,
         BuildSource::Ungoogled,
@@ -171,6 +172,7 @@ impl BuildSource {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            BuildSource::Chrome => "chrome",
             BuildSource::Cft => "cft",
             BuildSource::HeadlessShell => "headless_shell",
             BuildSource::Ungoogled => "ungoogled",
@@ -293,7 +295,7 @@ impl FromStr for Channel {
     fn from_str(s: &str) -> Result<Channel, Error> {
         let invalid = || Error::InvalidArgument {
             field: CHANNEL_FIELD.to_string(),
-            message: "expected `<source>:<name>`, for example `cft:stable`".to_string(),
+            message: "expected `<source>:<name>`, for example `chrome:stable`".to_string(),
         };
         let (source, name) = s.split_once(':').ok_or_else(invalid)?;
 
@@ -535,7 +537,7 @@ impl Default for ProfileSettings {
     fn default() -> ProfileSettings {
         ProfileSettings {
             build: BuildChoice::Channel(Channel {
-                source: BuildSource::Cft,
+                source: BuildSource::Chrome,
                 name: DEFAULT_CHANNEL_NAME.to_string(),
             }),
             display: Display::Headless,

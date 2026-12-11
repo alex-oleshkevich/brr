@@ -13,14 +13,14 @@ const BUILTIN_TEMPLATES: [(&str, &str, BuildSource, &str, Display); 5] = [
     (
         "chromium-headless",
         "Chrome with no window, for agents and scripts.",
-        BuildSource::Cft,
+        BuildSource::Chrome,
         "stable",
         Display::Headless,
     ),
     (
         "chromium-visible",
         "Chrome with a window you can watch and step into.",
-        BuildSource::Cft,
+        BuildSource::Chrome,
         "stable",
         Display::Visible,
     ),
@@ -90,7 +90,7 @@ fn pick_build(builds: &[Build], choice: &BuildChoice) -> Result<Build, Error> {
             let system = builds
                 .iter()
                 .find(|b| b.source == BuildSource::System && b.state == BuildState::Registered);
-            let fallback = if channel.source == BuildSource::Cft {
+            let fallback = if matches!(channel.source, BuildSource::Chrome | BuildSource::Cft) {
                 system
             } else {
                 None

@@ -341,7 +341,7 @@ async fn profile_tags_and_build_columns() {
     assert_eq!(
         columns,
         vec![
-            (None, Some("cft:stable".to_string())),
+            (None, Some("chrome:stable".to_string())),
             (Some(build_id.to_string()), None)
         ]
     );

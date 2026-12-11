@@ -68,6 +68,8 @@ async fn upstream_proxy_passed() {
             geetest_version: None,
             image_selector: None,
             input_selector: None,
+            captcha_url: None,
+            user_agent: None,
         },
         page_url: "https://example.com/".to_string(),
         image_png: None,

@@ -109,6 +109,7 @@ export const CAPTCHA_TYPES: Record<string, string> = {
   turnstile: 'Turnstile',
   funcaptcha: 'FunCaptcha',
   geetest: 'GeeTest',
+  datadome: 'DataDome',
   image: 'Image',
 };
 export const captchaType = (type: unknown): string => CAPTCHA_TYPES[text(type)] ?? words(type);

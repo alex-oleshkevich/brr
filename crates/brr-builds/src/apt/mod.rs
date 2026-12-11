@@ -2,9 +2,14 @@ use brr_core::{BuildSource, Error, compare_versions};
 
 use crate::{Available, Release, Want, fetch_capped, internal, normalize_version};
 
-const PACKAGES_PATH: &str = "dists/stable/main/binary-amd64/Packages";
-const PACKAGE_NAME: &str = "microsoft-edge-stable";
 const AVAILABLE_VERSION_COUNT: usize = 30;
+
+pub struct Repo<'a> {
+    pub source: BuildSource,
+    pub url: &'a str,
+    pub package: &'a str,
+    pub arch: &'a str,
+}
 
 struct Package {
     version: String,
@@ -12,7 +17,7 @@ struct Package {
     sha256: String,
 }
 
-fn parse_packages(index: &str) -> Vec<Package> {
+fn parse_packages(index: &str, package_name: &str) -> Vec<Package> {
     index
         .split("\n\n")
         .filter_map(|stanza| {
@@ -28,7 +33,7 @@ fn parse_packages(index: &str) -> Vec<Package> {
                 }
             }
 
-            if name? != PACKAGE_NAME {
+            if name? != package_name {
                 return None;
             }
 
@@ -42,13 +47,16 @@ fn parse_packages(index: &str) -> Vec<Package> {
 }
 
 // Newest first.
-async fn packages(http: &reqwest::Client, repo_url: &str) -> Result<Vec<Package>, Error> {
-    let repo = repo_url.trim_end_matches('/');
-    let url = format!("{repo}/{PACKAGES_PATH}");
+async fn packages(http: &reqwest::Client, repo: &Repo<'_>) -> Result<Vec<Package>, Error> {
+    let url = format!(
+        "{}/dists/stable/main/binary-{}/Packages",
+        repo.url.trim_end_matches('/'),
+        repo.arch
+    );
     let body = fetch_capped(http.get(&url), &url).await?;
     let index = String::from_utf8(body).map_err(|err| internal(&format!("reading {url}"), err))?;
 
-    let mut packages = parse_packages(&index);
+    let mut packages = parse_packages(&index, repo.package);
     packages.sort_by(|a, b| compare_versions(&b.version, &a.version));
 
     Ok(packages)
@@ -56,10 +64,11 @@ async fn packages(http: &reqwest::Client, repo_url: &str) -> Result<Vec<Package>
 
 pub async fn resolve(
     http: &reqwest::Client,
-    repo_url: &str,
+    repo: &Repo<'_>,
     want: &Want,
 ) -> Result<Release, Error> {
-    let packages = packages(http, repo_url).await?;
+    let source = repo.source;
+    let packages = packages(http, repo).await?;
     let (package, channel) = match want {
         Want::Channel(channel) => (packages.into_iter().next(), Some(channel.clone())),
         Want::Version(wanted) => (
@@ -71,31 +80,32 @@ pub async fn resolve(
     };
     let package = package.ok_or_else(|| Error::BuildMissing {
         reason: match want {
-            Want::Channel(_) => "the Edge repository lists no stable release".to_owned(),
+            Want::Channel(_) => format!("the {source} repository lists no stable release"),
             Want::Version(wanted) => {
-                format!("the Edge repository has no version {wanted}; run brr build available")
+                format!("the {source} repository has no version {wanted}; run brr build available")
             }
         },
     })?;
 
     Ok(Release {
-        source: BuildSource::Edge,
+        source,
         version: package.version,
         channel,
-        url: format!("{}/{}", repo_url.trim_end_matches('/'), package.filename),
+        url: format!("{}/{}", repo.url.trim_end_matches('/'), package.filename),
         sha256: Some(package.sha256),
     })
 }
 
-pub async fn available(http: &reqwest::Client, repo_url: &str) -> Result<Vec<Available>, Error> {
-    let packages = packages(http, repo_url).await?;
+pub async fn available(http: &reqwest::Client, repo: &Repo<'_>) -> Result<Vec<Available>, Error> {
+    let source = repo.source;
+    let packages = packages(http, repo).await?;
 
     Ok(packages
         .into_iter()
         .take(AVAILABLE_VERSION_COUNT)
         .enumerate()
         .map(|(index, package)| Available {
-            source: BuildSource::Edge,
+            source,
             channel: (index == 0).then(|| "stable".to_owned()),
             version: package.version,
         })

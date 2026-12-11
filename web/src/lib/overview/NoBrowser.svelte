@@ -58,7 +58,7 @@
     installError = null;
     progress = null;
     try {
-      installId = (await unwrap(api.POST('/v1/builds', { body: { source: 'cft', channel: 'stable' } }))).id;
+      installId = (await unwrap(api.POST('/v1/builds', { body: { source: 'chrome', channel: 'stable' } }))).id;
       onchange();
     } catch (e) {
       toast.apiError(e, "Couldn't start the install");
@@ -66,10 +66,10 @@
   }
 </script>
 
-<Card title="No browser yet" description="Use the Chrome already on this machine, or install Chrome for Testing.">
+<Card title="No browser yet" description="Use the Chrome already on this machine, or install Google Chrome.">
   {#if showProgress}
     <div class="install">
-      <Progress label="Installing Chrome for Testing" size="md" value={progress?.total && !progress.extracting ? (progress.bytes / progress.total) * 100 : null} />
+      <Progress label="Installing Google Chrome" size="md" value={progress?.total && !progress.extracting ? (progress.bytes / progress.total) * 100 : null} />
       <p class="note num">
         {#if progress?.extracting}Extracting…{:else if progress}{bytes(progress.bytes)}{progress.total ? ` of ${bytes(progress.total)}` : ''}{:else}Starting the download{/if}
       </p>
@@ -77,7 +77,7 @@
   {:else}
     <div class="actions">
       <Button variant="primary" loading={detecting} onclick={detect}>Use system Chrome</Button>
-      <Button onclick={install}>{installError ? 'Retry' : 'Install Chrome for Testing'}</Button>
+      <Button onclick={install}>{installError ? 'Retry' : 'Install Google Chrome'}</Button>
     </div>
     {#if notFound}<p class="error">No system Chrome, Chromium, Brave or Edge found.</p>{/if}
     {#if installError}<p class="error">{installError}</p>{/if}

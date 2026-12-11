@@ -4,7 +4,7 @@ use brr_core::{Build, BuildId, BuildSource, BuildState, ConflictReason, Engine, 
 use test_case::test_case;
 
 use super::{
-    ensure_no_downgrade, fingerprint_seed, last_log_line,
+    ensure_no_downgrade, fingerprint_seed, last_log_line, normal_user_agent,
     owner::exit_error,
     restore::{MAX_RESTORED_TABS, restorable_urls},
 };
@@ -126,4 +126,14 @@ fn restorable_urls_are_capped() {
 
     assert_eq!(kept.len(), MAX_RESTORED_TABS);
     assert_eq!(kept[0], "https://a.test/0");
+}
+
+#[test_case("159.0.8154.58", "Chrome/159.0.0.0")]
+#[test_case("158.0.8127.107", "Chrome/158.0.0.0")]
+fn normal_user_agent_reports_the_reduced_chrome_version(version: &str, token: &str) {
+    let user_agent = normal_user_agent(version);
+
+    assert!(user_agent.starts_with("Mozilla/5.0 (X11; Linux "));
+    assert!(user_agent.contains(token));
+    assert!(!user_agent.contains("Headless"));
 }

@@ -4,10 +4,12 @@ use serde_json::json;
 use test_case::test_case;
 
 use super::frames::FrameTree;
+use super::read::world_gone;
 use super::{Target, UTILITY_WORLD, UploadFile, parse_ref};
 
 const MAIN: &str = "main";
 const CHILD: &str = "child";
+const CHROME_WORLD_GONE: &str = "Runtime.evaluate: Cannot find context with specified id";
 
 fn session() -> SessionId {
     SessionId("s1".to_owned())
@@ -158,4 +160,11 @@ fn upload_debug_prints_the_length_not_the_bytes() {
 
     assert!(!text.contains("104"), "{text}");
     assert!(text.contains("len: 7"), "{text}");
+}
+
+#[test_case(Error::Internal { message: CHROME_WORLD_GONE.to_owned() }, true)]
+#[test_case(Error::EvaluationFailed { message: CHROME_WORLD_GONE.to_owned() }, false)]
+#[test_case(Error::Internal { message: "Runtime.evaluate: Execution context was destroyed.".to_owned() }, false)]
+fn only_chromes_dropped_world_is_retried(error: Error, expected: bool) {
+    assert_eq!(world_gone(&error), expected);
 }

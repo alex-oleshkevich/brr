@@ -14,6 +14,7 @@ Only the Chromium family and Camoufox are supported; stock Firefox is excluded (
 
 | Build source | Engine | How installed |
 |---|---|---|
+| Google Chrome | chromium | Google's apt repository (`dl.google.com/linux/chrome/deb`, package `google-chrome-stable`, amd64 and arm64), extracted from the `.deb` without root |
 | Chrome for Testing | chromium | CfT JSON API (`known-good-versions-with-downloads.json`) |
 | chrome-headless-shell | chromium | CfT JSON API |
 | ungoogled-chromium | chromium | release binaries (community-built) |
@@ -22,10 +23,10 @@ Only the Chromium family and Camoufox are supported; stock Firefox is excluded (
 | System Chrome, Chromium, Brave, Edge | chromium | detected; registered read-only, not installed by brr |
 | Camoufox | camoufox | GitHub releases plus GeoIP database and the `fonts-bundle` release |
 
-- B1. Several versions coexist. A Profile follows a channel (`stable`, `latest-compatible`) or pins a version. Chromium channels check CfT daily. Camoufox moves only to versions that passed the Camoufox compatibility suite (§12). Running Instances keep their version until restarted. A Build source declares its supported (os, arch, version range). On arm64, CfT pins below 153 and the fingerprint-chromium and Edge sources are rejected with `BuildMissing` and the reason (ungoogled-chromium portable and Camoufox ship arm64).
+- B1. Several versions coexist. A Profile follows a channel (`stable`, `latest-compatible`) or pins a version. Chromium channels check their source daily. Camoufox moves only to versions that passed the Camoufox compatibility suite (§12). Running Instances keep their version until restarted. A Build source declares its supported (os, arch, version range). On arm64, CfT pins below 153 and the fingerprint-chromium and Edge sources are rejected with `BuildMissing` and the reason (ungoogled-chromium portable and Camoufox ship arm64).
 - B2. Build installs verify checksums where the source publishes them, resume interrupted downloads, report progress events, and run at most one at a time per Build.
-- B1a. Channels per source: CfT and headless-shell `stable|beta|dev|canary` (CfT `last-known-good-versions`); ungoogled, fingerprint-chromium, Brave and Edge `stable` (latest release); Camoufox `latest-compatible` (newest release that passed R3); system Builds have no channel. When a channel moves, the new version is installed in the background; Profiles on that channel use it at their next launch. A Build is *referenced* while a Profile pins it, it is the current version of a channel some Profile follows, or a non-final Instance uses it.
-- B1b. Built-in templates: `chromium-headless` = channel `cft:stable`, falling back to the first detected system Chromium-family Build, display `headless`; `chromium-visible` = same Build, `visible`; `camoufox-stealth` = `camoufox:latest-compatible`, `virtual`, `geoip` on, ad blocking off; `camoufox-headless` = same, `headless`; `fingerprint-chromium-headless` = `fingerprint_chromium:stable`, `headless` (the base of the `fetch` Profile, §8.6).
+- B1a. Channels per source: Google Chrome `stable` (the one version the repository lists); CfT and headless-shell `stable|beta|dev|canary` (CfT `last-known-good-versions`); ungoogled, fingerprint-chromium, Brave and Edge `stable` (latest release); Camoufox `latest-compatible` (newest release that passed R3); system Builds have no channel. When a channel moves, the new version is installed in the background; Profiles on that channel use it at their next launch. A Build is *referenced* while a Profile pins it, it is the current version of a channel some Profile follows, or a non-final Instance uses it.
+- B1b. Built-in templates: `chromium-headless` = channel `chrome:stable` (Google Chrome, because many sites block Chrome for Testing), falling back to the first detected system Chromium-family Build, display `headless`; `chromium-visible` = same Build, `visible`; `camoufox-stealth` = `camoufox:latest-compatible`, `virtual`, `geoip` on, ad blocking off; `camoufox-headless` = same, `headless`; `fingerprint-chromium-headless` = `fingerprint_chromium:stable`, `headless` (the base of the `fetch` Profile, §8.6).
 - B3. Every Build declares its Capabilities. Profiles and Instances report the Capabilities of their Build.
 
 | Capability | Chromium family | Camoufox |
@@ -436,7 +437,7 @@ Every MCP call (a REST or CLI call is not logged) is recorded in the MCP call lo
 
 - K1. Off until an API key is set. Default Captcha policy is then `auto` (detect, then solve); per Profile it can be `off`, `on-demand`, `auto` or `human`.
 - K1a. `off`: no detection. `on-demand`: detection only; solving runs only when a Client calls `solve_captcha`. `auto`: detect and solve. `human`: detect, then go straight to `awaiting_human`. Budgets reset at 00:00 in the daemon's local time zone. The provider API key is stored in the `secret` table.
-- K2. Detection: reCAPTCHA v2 and v3, hCaptcha, Turnstile, FunCaptcha, GeeTest, image captchas.
+- K2. Detection: reCAPTCHA v2 and v3, hCaptcha, Turnstile, FunCaptcha, GeeTest, DataDome, image captchas. DataDome is solved only through a Profile proxy (2captcha has no proxyless task for it); the answer is a `datadome` cookie that the page gets before it reloads.
 - K3. Solving goes through a provider interface; 2captcha is first. The Profile's upstream proxy (not the local forwarder) is passed so tokens match the site's view of the IP; Profiles without a proxy use proxyless tasks.
 - K4. Daily limits, editable in the UI: $5 and 200 solves (defaults). Every solve is logged with site, type, cost, duration and result; the UI shows the balance. `captcha.stats` returns spend, solves and failures per local day (1–30 days, default 7, oldest first, zeros for days without a solve). `captcha.balance` asks the provider at most once per 10 min: it caches the answer with `fetched_at`, `refresh` forces a new request, and setting a new API key clears the cache.
 - K5. Fallback when a solve fails, the type is unsupported, or the budget is exhausted: the Tab goes to `awaiting_human`. The caller waits up to 5 min, then gets `CaptchaFailed`.

@@ -33,6 +33,7 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 
 use common::{boot, ctx, paths, scratch_app};
 
+const CFT_CHANNEL: &str = "cft:stable";
 const CHROME_VERSION: &str = "157.0.1.1";
 const NEXT_CHROME_VERSION: &str = "158.0.1.1";
 const UNGOOGLED_VERSION: &str = "156.0.8078.79";
@@ -290,7 +291,9 @@ async fn install_validation() {
 async fn available_lists_the_stable_channel() {
     let (_dir, app, _cft) = app_with_cft().await;
 
-    let listed = call(&app, "build.available", json!({})).await.unwrap();
+    let listed = call(&app, "build.available", json!({"source": "cft"}))
+        .await
+        .unwrap();
 
     let stable = listed["available"]
         .as_array()
@@ -491,10 +494,20 @@ async fn checksum_mismatch_fails() {
 }
 
 async fn create_profile(app: &Arc<App>, name: &str) -> Value {
-    call(
+    let created = call(
         app,
         "profile.create",
         json!({"name": name, "template": "chromium-headless"}),
+    )
+    .await
+    .unwrap();
+    let mut settings = created["settings"].clone();
+    settings["build"] = json!({"channel": CFT_CHANNEL});
+
+    call(
+        app,
+        "profile.update",
+        json!({"profile": name, "settings": settings}),
     )
     .await
     .unwrap()
@@ -508,7 +521,7 @@ async fn channel_moves() {
         .unwrap();
     wait_events(&app, "build.installed", 1).await;
     let profile = create_profile(&app, "follower").await;
-    assert_eq!(profile["settings"]["build"]["channel"], "cft:stable");
+    assert_eq!(profile["settings"]["build"]["channel"], CFT_CHANNEL);
 
     *cft.version.lock().unwrap() = NEXT_CHROME_VERSION.to_string();
     let results = channels::check_all(&app).await;

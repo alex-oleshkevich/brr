@@ -9,7 +9,7 @@
 
   let { open = $bindable(false), oninstalled }: { open?: boolean; oninstalled?: () => void } = $props();
 
-  let source = $state<BuildSource>('cft');
+  let source = $state<BuildSource>('chrome');
   let mode = $state('channel');
   let channel = $state('stable');
   let version = $state('');

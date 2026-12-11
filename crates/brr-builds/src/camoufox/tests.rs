@@ -20,6 +20,7 @@ fn urls(base: &str) -> SourceUrls {
     SourceUrls {
         cft: String::new(),
         github_api: base.to_owned(),
+        chrome_repo: String::new(),
         edge_repo: String::new(),
     }
 }

@@ -268,6 +268,7 @@ async fn sources_without_an_installer_are_invalid(source: BuildSource) {
     let urls = SourceUrls {
         cft: UNREACHABLE.into(),
         github_api: UNREACHABLE.into(),
+        chrome_repo: UNREACHABLE.into(),
         edge_repo: UNREACHABLE.into(),
     };
 

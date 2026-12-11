@@ -186,7 +186,8 @@ fn channel_rejects_bad_string(input: &str) {
 
 #[test]
 fn build_choice_uses_tagged_keys() {
-    let choice: BuildChoice = serde_json::from_value(json!({ "channel": "cft:stable" })).unwrap();
+    let choice: BuildChoice =
+        serde_json::from_value(json!({ "channel": "chrome:stable" })).unwrap();
 
     assert_eq!(ProfileSettings::default().build, choice);
 }

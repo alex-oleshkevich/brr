@@ -26,7 +26,7 @@ export const parseChannel = (channel: string): { source: BuildSource; name: stri
   return { source: source as BuildSource, name: rest.join(':') };
 };
 
-// Mirrors the daemon's pick_build: the newest installed build of the channel; for Chrome for Testing,
+// Mirrors the daemon's pick_build: the newest installed build of the channel; for Google Chrome and Chrome for Testing,
 // the detected system browser when none is installed.
 export function resolveBuild(choice: BuildChoice, builds: BuildView[]): Resolved {
   if ('build_id' in choice) {
@@ -38,7 +38,7 @@ export function resolveBuild(choice: BuildChoice, builds: BuildView[]): Resolved
     .filter((b) => b.source === source && b.state === 'installed' && b.channel === name)
     .toSorted((a, b) => compareVersions(b.version, a.version))[0];
   if (current) return { kind: 'build', build: current, fallback: false };
-  const system = source === 'cft' ? builds.find((b) => b.source === 'system' && b.state === 'registered') : undefined;
+  const system = source === 'chrome' || source === 'cft' ? builds.find((b) => b.source === 'system' && b.state === 'registered') : undefined;
   return system ? { kind: 'build', build: system, fallback: true } : { kind: 'missing', source, channel: name };
 }
 

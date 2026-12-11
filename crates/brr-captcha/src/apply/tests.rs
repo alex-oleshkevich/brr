@@ -21,6 +21,8 @@ fn detected(captcha_type: CaptchaType, geetest_version: Option<u8>) -> Detected 
         geetest_version,
         image_selector: None,
         input_selector: None,
+        captcha_url: None,
+        user_agent: None,
     }
 }
 
@@ -34,6 +36,7 @@ fn payload(script: &str) -> Value {
 #[test_case(CaptchaType::Hcaptcha, "hcaptcha")]
 #[test_case(CaptchaType::Turnstile, "turnstile")]
 #[test_case(CaptchaType::Funcaptcha, "funcaptcha")]
+#[test_case(CaptchaType::Datadome, "datadome")]
 fn token_is_escaped(captcha_type: CaptchaType, name: &str) {
     let script = apply_js(
         &detected(captcha_type, None),

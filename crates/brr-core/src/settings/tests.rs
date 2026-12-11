@@ -129,6 +129,10 @@ fn defaults_match_the_spec_table() {
     assert_eq!(settings.builds.check_at, LocalTime { hour: 4, minute: 0 });
     assert_eq!(settings.builds.github_api, "https://api.github.com");
     assert_eq!(
+        settings.builds.chrome_repo,
+        "https://dl.google.com/linux/chrome/deb"
+    );
+    assert_eq!(
         settings.builds.edge_repo,
         "https://packages.microsoft.com/repos/edge"
     );

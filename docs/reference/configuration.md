@@ -77,6 +77,7 @@ image = "brr:dev"
 | `content.adblock_lists` | EasyList and EasyPrivacy URLs | Filter lists used when a profile blocks ads. |
 | `builds.check_at` | `04:00` | Local time of the daily check for new browser versions. |
 | `builds.github_api` | `https://api.github.com` | GitHub API used to find builds. |
+| `builds.chrome_repo` | `https://dl.google.com/linux/chrome/deb` | Repository Google Chrome builds come from. |
 | `builds.edge_repo` | `https://packages.microsoft.com/repos/edge` | Repository Edge builds come from. |
 | `extensions.cws_update_url` | `https://clients2.google.com/service/update2/crx` | Chrome Web Store download endpoint. |
 | `extensions.amo_api` | `https://addons.mozilla.org/api/v5` | Firefox add-ons API. |

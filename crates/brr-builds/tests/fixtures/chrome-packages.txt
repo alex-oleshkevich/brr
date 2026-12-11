@@ -1,0 +1,12 @@
+Package: google-chrome-beta
+Version: 160.0.8195.19-1
+Architecture: amd64
+Filename: pool/main/g/google-chrome-beta/google-chrome-beta_160.0.8195.19-1_amd64.deb
+SHA256: 66f4c7ae4af624d92f39219a48d9fad15a7a91ac8daa3434bda58f24239fe2fc
+
+Package: google-chrome-stable
+Version: 159.0.8154.58-1
+Architecture: amd64
+Filename: pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.58-1_amd64.deb
+SHA256: 5ab9d93f3a84a2b1d9b5f40ef0561a5f67a242c073988054654f97ba2fa98e9a
+

@@ -4,6 +4,7 @@ export type BuildSource = components['schemas']['BuildSource'];
 export type Engine = components['schemas']['Engine'];
 
 export const SOURCE_NAMES: Record<BuildSource, string> = {
+  chrome: 'Google Chrome',
   cft: 'Chrome for Testing',
   headless_shell: 'Chrome Headless Shell',
   ungoogled: 'ungoogled-chromium',
@@ -14,9 +15,10 @@ export const SOURCE_NAMES: Record<BuildSource, string> = {
   camoufox: 'Camoufox',
 };
 
-export const INSTALLABLE_SOURCES: BuildSource[] = ['cft', 'headless_shell', 'ungoogled', 'fingerprint_chromium', 'brave', 'edge', 'camoufox'];
+export const INSTALLABLE_SOURCES: BuildSource[] = ['chrome', 'cft', 'headless_shell', 'ungoogled', 'fingerprint_chromium', 'brave', 'edge', 'camoufox'];
 
 export const SOURCE_ENGINE: Record<BuildSource, Engine> = {
+  chrome: 'chromium',
   cft: 'chromium',
   headless_shell: 'chromium',
   ungoogled: 'chromium',

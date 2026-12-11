@@ -63,6 +63,12 @@
     case 'funcaptcha':
       set('input#fc-token, [name="fc-token"]', p.token);
       break;
+    case 'datadome':
+      if (/^datadome=[^;\s]+(;|$)/.test(p.token)) {
+        document.cookie = p.token;
+        location.reload();
+      }
+      break;
     case 'geetest':
       for (const [name, value] of Object.entries(p.fields)) set('[name="' + name + '"]', value);
       break;

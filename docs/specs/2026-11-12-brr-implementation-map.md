@@ -19,7 +19,7 @@ crates/
                            FONTCONFIG_FILE, fonts bundle, geoip
   brr-engine/              Driver trait; chromium + camoufox drivers; injected script (built by bun from Playwright
                            sources at build time, embedded); actionability port; Tab tool implementations; screencast
-  brr-builds/              Build sources (CfT, headless-shell, ungoogled, fingerprint-chromium, brave, edge, camoufox),
+  brr-builds/              Build sources (Google Chrome, CfT, headless-shell, ungoogled, fingerprint-chromium, brave, edge, camoufox),
                            resumable install with checksum, system detection, channels, GC
   brr-storage/             Artifact backends: local, S3-compatible, R2 preset (object_store, aws feature); presign
   brr-vault/               XChaCha20-Poly1305 AEAD; key source fixed at vault creation (keyring or 0600 file); TOTP; age passphrase archives

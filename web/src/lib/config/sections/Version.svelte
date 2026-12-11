@@ -9,7 +9,7 @@
   let { settings, readonly = false, builds }: SectionProps = $props();
 
   let mode = $state(untrack(() => ('channel' in settings.build ? 'channel' : 'pin')));
-  let channel = $state(untrack(() => ('channel' in settings.build ? settings.build.channel : 'cft:stable')));
+  let channel = $state(untrack(() => ('channel' in settings.build ? settings.build.channel : 'chrome:stable')));
   let pin = $state(untrack(() => ('build_id' in settings.build ? settings.build.build_id : '')));
 
   const source = $derived(channel.split(':')[0]);

@@ -201,6 +201,7 @@ async fn brave_beta_channel_is_invalid() {
     let urls = SourceUrls {
         cft: String::new(),
         github_api: "http://127.0.0.1:1".into(),
+        chrome_repo: String::new(),
         edge_repo: String::new(),
     };
 

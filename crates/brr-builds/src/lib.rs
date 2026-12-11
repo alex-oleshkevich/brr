@@ -1,8 +1,8 @@
+mod apt;
 mod assets;
 mod camoufox;
 mod cft;
 mod download;
-mod edge;
 mod extract;
 mod github;
 mod system;
@@ -36,6 +36,7 @@ pub use system::{Detected, detect_system};
 
 pub const CFT_BASE_URL: &str = "https://googlechromelabs.github.io/chrome-for-testing";
 pub const GITHUB_API_URL: &str = "https://api.github.com";
+pub const CHROME_REPO_URL: &str = "https://dl.google.com/linux/chrome/deb";
 pub const EDGE_REPO_URL: &str = "https://packages.microsoft.com/repos/edge";
 
 const MAX_JSON_BYTES: usize = 32 << 20;
@@ -65,6 +66,7 @@ pub enum Want {
 pub struct SourceUrls {
     pub cft: String,
     pub github_api: String,
+    pub chrome_repo: String,
     pub edge_repo: String,
 }
 
@@ -94,7 +96,8 @@ pub struct Installed {
 pub fn channels(source: BuildSource) -> &'static [&'static str] {
     match source {
         BuildSource::Cft | BuildSource::HeadlessShell => &CHROMIUM_CHANNELS,
-        BuildSource::Ungoogled
+        BuildSource::Chrome
+        | BuildSource::Ungoogled
         | BuildSource::FingerprintChromium
         | BuildSource::Brave
         | BuildSource::Edge => &STABLE_ONLY,
@@ -249,7 +252,9 @@ async fn resolve_on(
         BuildSource::Cft | BuildSource::HeadlessShell => {
             cft::resolve(http, &urls.cft, source, want, arch).await
         }
-        BuildSource::Edge => edge::resolve(http, &urls.edge_repo, want).await,
+        BuildSource::Chrome | BuildSource::Edge => {
+            apt::resolve(http, &apt_repo(urls, source, arch), want).await
+        }
         BuildSource::Ungoogled | BuildSource::FingerprintChromium | BuildSource::Brave => {
             github::resolve(http, &urls.github_api, source, want, arch).await
         }
@@ -271,7 +276,9 @@ async fn available_on(
         BuildSource::Cft | BuildSource::HeadlessShell => {
             cft::available(http, &urls.cft, source, arch).await
         }
-        BuildSource::Edge => edge::available(http, &urls.edge_repo).await,
+        BuildSource::Chrome | BuildSource::Edge => {
+            apt::available(http, &apt_repo(urls, source, arch)).await
+        }
         BuildSource::Ungoogled | BuildSource::FingerprintChromium | BuildSource::Brave => {
             github::available(http, &urls.github_api, source, arch).await
         }
@@ -283,14 +290,29 @@ async fn available_on(
 // None of the sources brr installs share a binary name.
 fn binary_name(source: BuildSource) -> Result<&'static str, Error> {
     match source {
-        BuildSource::Cft | BuildSource::Ungoogled | BuildSource::FingerprintChromium => {
-            Ok("chrome")
-        }
+        BuildSource::Chrome
+        | BuildSource::Cft
+        | BuildSource::Ungoogled
+        | BuildSource::FingerprintChromium => Ok("chrome"),
         BuildSource::HeadlessShell => Ok("chrome-headless-shell"),
         BuildSource::Brave => Ok("brave"),
         BuildSource::Edge => Ok("msedge"),
         BuildSource::Camoufox => Ok("camoufox-bin"),
         BuildSource::System => Err(not_installable(source)),
+    }
+}
+
+fn apt_repo<'a>(urls: &'a SourceUrls, source: BuildSource, arch: &str) -> apt::Repo<'a> {
+    let (url, package) = match source {
+        BuildSource::Chrome => (&urls.chrome_repo, "google-chrome-stable"),
+        _ => (&urls.edge_repo, "microsoft-edge-stable"),
+    };
+
+    apt::Repo {
+        source,
+        url,
+        package,
+        arch: if arch == "aarch64" { "arm64" } else { "amd64" },
     }
 }
 

@@ -2792,7 +2792,7 @@ export interface components {
             label: string;
         };
         /** @enum {string} */
-        BuildSource: "cft" | "headless_shell" | "ungoogled" | "fingerprint_chromium" | "brave" | "edge" | "system" | "camoufox";
+        BuildSource: "chrome" | "cft" | "headless_shell" | "ungoogled" | "fingerprint_chromium" | "brave" | "edge" | "system" | "camoufox";
         /** @enum {string} */
         BuildState: "installing" | "installed" | "failed" | "registered";
         BuildUsage: {
@@ -2823,6 +2823,8 @@ export interface components {
         BuildsSettings: {
             /** @default 04:00 */
             check_at: components["schemas"]["LocalTime"];
+            /** @default https://dl.google.com/linux/chrome/deb */
+            chrome_repo: string;
             /** @default https://packages.microsoft.com/repos/edge */
             edge_repo: string;
             /** @default https://api.github.com */
@@ -2912,7 +2914,7 @@ export interface components {
             days: components["schemas"]["DayStats"][];
         };
         /** @enum {string} */
-        CaptchaType: "recaptcha_v2" | "recaptcha_v3" | "hcaptcha" | "turnstile" | "funcaptcha" | "geetest" | "image";
+        CaptchaType: "recaptcha_v2" | "recaptcha_v3" | "hcaptcha" | "turnstile" | "funcaptcha" | "geetest" | "datadome" | "image";
         CaptureParams: {
             area?: components["schemas"]["Area"] | null;
             block?: components["schemas"]["ResourceTypes"] | null;
@@ -5113,6 +5115,7 @@ export interface components {
             /**
              * @default {
              *       "check_at": "04:00",
+             *       "chrome_repo": "https://dl.google.com/linux/chrome/deb",
              *       "edge_repo": "https://packages.microsoft.com/repos/edge",
              *       "github_api": "https://api.github.com"
              *     }
