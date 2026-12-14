@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ApiError, api, unwrap } from '$lib/api/client';
+  import type { ApiError } from '$lib/api/client';
+  import { allInstances, allProfiles } from '$lib/api/lists';
   import type { components } from '$lib/api/schema';
   import Button from '$lib/ui/Button.svelte';
   import Dialog from '$lib/ui/Dialog.svelte';
@@ -36,8 +37,8 @@
 
   // A profile that keeps its data runs one browser at a time.
   function loadRunning() {
-    void unwrap(api.GET('/v1/instances', { params: { query: { state: ACTIVE_STATES.join(','), limit: 500 } } })).then(
-      ({ instances }) => (running = new Set(instances.flatMap((i) => (i.profile_id && !i.ephemeral ? [i.profile_id] : [])))),
+    void allInstances({ state: ACTIVE_STATES.join(',') }).then(
+      (instances) => (running = new Set(instances.flatMap((i) => (i.profile_id && !i.ephemeral ? [i.profile_id] : [])))),
       () => (running = new Set()),
     );
   }
@@ -53,8 +54,8 @@
 
   function loadProfiles() {
     failure = null;
-    void unwrap(api.GET('/v1/profiles')).then(
-      ({ profiles: list }) => {
+    void allProfiles().then(
+      (list) => {
         profiles = list.toSorted((a, b) => a.name.localeCompare(b.name));
         const last = lastLaunchedProfile();
         const choices = profiles.filter((p) => !p.builtin);
@@ -114,10 +115,10 @@
   .failure {
     margin-top: var(--space-4);
     padding: var(--space-3);
-    background: var(--danger-bg);
+    background: var(--danger-soft);
     border: 1px solid var(--danger-border);
     border-radius: var(--radius-md);
-    color: var(--danger-fg);
+    color: var(--danger);
   }
 
   .failure .link {
@@ -134,7 +135,7 @@
 
   .note {
     margin-top: var(--space-4);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }

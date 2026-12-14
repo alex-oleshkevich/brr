@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { getSettings } from '$lib/api/settings';
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, unwrap } from '$lib/api/client';
+  import { allProfiles } from '$lib/api/lists';
   import { liveQuery } from '$lib/api/live.svelte';
+  import { byNumber, byText, matchesText, sortRows, takeParam, urlState } from '$lib/list.svelte';
   import { launchProfile } from '$lib/instances/launch';
   import ImportProfileDialog from '$lib/profiles/ImportProfileDialog.svelte';
   import NewProfileDialog from '$lib/profiles/NewProfileDialog.svelte';
@@ -10,12 +14,14 @@
   import Badge from '$lib/ui/Badge.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Dialog from '$lib/ui/Dialog.svelte';
+  import FilterBar from '$lib/ui/FilterBar.svelte';
   import Input from '$lib/ui/Input.svelte';
   import Menu from '$lib/ui/Menu.svelte';
+  import Select from '$lib/ui/Select.svelte';
   import PageHeader from '$lib/ui/PageHeader.svelte';
   import StateBadge from '$lib/ui/StateBadge.svelte';
   import Table from '$lib/ui/Table.svelte';
-  import { bytes, relative } from '$lib/format';
+  import { bytes, count, relative } from '$lib/format';
   import { clock } from '$lib/clock.svelte';
   import StatusDot from '$lib/ui/StatusDot.svelte';
   import { toast } from '$lib/ui/toast.svelte';
@@ -27,7 +33,11 @@
 
   type Profile = components['schemas']['Profile'];
 
-  let filter = $state('');
+  const KIND_LABELS: Record<Profile['kind'], string> = { persistent: 'Keeps data', ephemeral: 'Fresh each time' };
+  // A log window, not a collection: profiles whose last run is older than the newest RUNS_WINDOW runs read "Never".
+  const RUNS_WINDOW = 500;
+
+  const view = urlState({ q: '', kind: '', template: '', sort: '-last-run' });
   let creating = $state(false);
   let importing = $state(false);
   let createFromTemplate = $state<string | undefined>(undefined);
@@ -42,10 +52,10 @@
   let duplicateBusy = $state(false);
   let backingUp = $state<string | null>(null);
 
-  const list = liveQuery(async () => (await unwrap(api.GET('/v1/profiles'))).profiles, {
+  const list = liveQuery(allProfiles, {
     kinds: ['profile.*', 'instance.state_changed', 'login.check_result'],
   });
-  const settingsQuery = liveQuery(async () => unwrap(api.GET('/v1/settings')), { kinds: [] });
+  const settingsQuery = liveQuery(async () => getSettings(), { kinds: [] });
   const builtinName = $derived(settingsQuery.data?.settings.oneshot.profile ?? 'oneshot');
   const hasPassphrase = $derived(settingsQuery.data?.secrets['backup.passphrase']?.set === true);
   const isBuiltin = (profile: Profile) => profile.builtin || profile.name === builtinName;
@@ -55,7 +65,7 @@
   const usedBytes = $derived(new Map((usage.data ?? []).map((u) => [u.profile_id, u.bytes])));
 
   const instances = liveQuery(
-    async () => (await unwrap(api.GET('/v1/instances', { params: { query: { limit: 500 } } }))).instances,
+    async () => (await unwrap(api.GET('/v1/instances', { params: { query: { limit: RUNS_WINDOW } } }))).instances,
     { kinds: ['instance.*'] },
   );
   const lastRunBy = $derived.by(() => {
@@ -79,17 +89,48 @@
     return found;
   });
 
+  const compares = {
+    name: byText((p: Profile) => p.name),
+    kind: byText((p: Profile) => KIND_LABELS[p.kind]),
+    template: byText((p: Profile) => templateShortNameLabel(p.template_name)),
+    'last-run': byNumber((p: Profile) => lastRunBy.get(p.id)),
+    disk: byNumber((p: Profile) => usedBytes.get(p.id)),
+    login: byText((p: Profile) => p.login_status),
+  };
+
+  const templateOptions = $derived([
+    { value: '', label: 'Any template' },
+    ...[...new Set((list.data ?? []).map((p) => p.template_name).filter((name) => name !== null))]
+      .toSorted()
+      .map((name) => ({ value: name, label: templateShortNameLabel(name) })),
+  ]);
   const matching = $derived(
-    (list.data ?? []).filter((p) => {
-      const q = filter.trim().toLowerCase();
-      if (!q) return true;
-      return p.name.toLowerCase().includes(q) || p.tags.some((tag) => tag.toLowerCase().includes(q));
-    }),
+    sortRows(
+      (list.data ?? []).filter(
+        (p) =>
+          matchesText(view.q, p.name, ...p.tags) &&
+          (!view.kind || p.kind === view.kind) &&
+          (!view.template || p.template_name === view.template),
+      ),
+      view.sort,
+      compares,
+    ),
   );
   const rows = $derived(matching.filter((p) => !isBuiltin(p)));
   const systemRows = $derived(matching.filter(isBuiltin));
   const isEmpty = $derived(list.data !== undefined && list.data.every(isBuiltin));
-  const filtering = $derived(filter.trim() !== '');
+  const filtering = $derived(view.q.trim() !== '' || view.kind !== '' || view.template !== '');
+  const ownCount = $derived((list.data ?? []).filter((p) => !isBuiltin(p)).length);
+
+  function clearFilters() {
+    view.q = '';
+    view.kind = '';
+    view.template = '';
+  }
+
+  onMount(() => {
+    if (takeParam('new')) openCreate();
+  });
 
   function openCreate(templateId?: string) {
     createFromTemplate = templateId;
@@ -155,7 +196,7 @@
       toast.show({
         tone: 'warning',
         title: 'Set a backup passphrase in Settings → Storage first',
-        action: { label: 'Open Settings → Storage', onclick: () => void goto(settingsHref('storage')) },
+        action: { label: 'Open Settings → Storage', onclick: () => void goto(settingsHref('storage', 'backup.passphrase')) },
       });
       return;
     }
@@ -201,12 +242,32 @@
   </Dialog>
 {/if}
 
+{#if !isEmpty}
+  <FilterBar
+    label="Filter profiles"
+    placeholder="Filter by name or tag"
+    bind:query={view.q}
+    filtered={filtering}
+    onclear={clearFilters}
+    shown={rows.length}
+    total={ownCount}
+    noun="profile"
+  >
+    <Select
+      label="Kind"
+      hideLabel
+      bind:value={view.kind}
+      options={[{ value: '', label: 'Any kind' }, ...Object.entries(KIND_LABELS).map(([value, label]) => ({ value, label }))]}
+    />
+    <Select label="Template" hideLabel bind:value={view.template} options={templateOptions} />
+  </FilterBar>
+{/if}
+
 <div class="stack">
-  {#if !isEmpty}
-    <div class="filter">
-      <Input type="search" label="Filter profiles" hideLabel placeholder="Filter by name or tag" bind:value={filter} />
-    </div>
-  {/if}
+
+  {#snippet clearAction()}
+    <Button onclick={clearFilters}>Clear filters</Button>
+  {/snippet}
 
   {#snippet newProfileAction()}
     <Button variant="primary" onclick={() => openCreate()}>New profile</Button>
@@ -222,7 +283,7 @@
         {#if profile.pinned}<Badge>Pinned</Badge>{/if}
       </span>
     </td>
-    <td>{profile.kind === 'persistent' ? 'Keeps data' : 'Fresh each time'}</td>
+    <td>{KIND_LABELS[profile.kind]}</td>
     <td class="truncate" title={profile.template_name ? templateNameLabel(profile.template_name) : undefined}>
       {#if profile.template_name && !profile.template_id}
         <span class="deleted">{templateShortNameLabel(profile.template_name)} (deleted)</span>
@@ -290,15 +351,16 @@
     <Table
       {caption}
       columns={[
-        { key: 'name', label: 'Name', width: '22%' },
-        { key: 'kind', label: 'Kind', width: '13%' },
-        { key: 'template', label: 'Template', width: '18%' },
-        { key: 'last-run', label: 'Last run', width: '12%' },
-        { key: 'disk', label: 'Disk use', width: '17%', align: 'right' },
-        { key: 'login', label: 'Login status', width: '14%' },
+        { key: 'name', label: 'Name', width: '26%', sortable: true },
+        { key: 'kind', label: 'Kind', width: '13%', sortable: true, priority: 2 },
+        { key: 'template', label: 'Template', width: '18%', sortable: true, priority: 2 },
+        { key: 'last-run', label: 'Last run', width: '13%', sortable: true, descFirst: true },
+        { key: 'disk', label: 'Disk use', width: '14%', align: 'right', sortable: true, descFirst: true, priority: 2 },
+        { key: 'login', label: 'Login status', width: '14%', sortable: true, priority: 2 },
         { key: 'actions', label: 'Actions', width: '48px', srOnly: true },
       ]}
       rows={tableRows}
+      bind:sort={view.sort}
       key={(row: Profile) => row.id}
       loading={list.loading}
       error={list.error}
@@ -312,8 +374,8 @@
     'Profiles',
     list.data === undefined ? undefined : rows,
     filtering
-      ? { icon: 'search', title: 'No matching profiles', description: 'Try another name or tag.' }
-      : { icon: 'user', title: 'No profiles yet', description: 'Create one from a template to launch a browser.', action: newProfileAction },
+      ? { title: 'No matching profiles', description: 'Try another name, tag, kind or template.', action: clearAction }
+      : { title: 'No profiles yet', description: 'Create one from a template to launch a browser.', action: newProfileAction },
   )}
 
   {#if (list.data ?? []).some(isBuiltin)}
@@ -340,21 +402,17 @@
 
   .system p {
     margin: var(--space-1) 0 var(--space-3);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .deleted {
-    color: var(--text-tertiary);
+    color: var(--text-muted);
   }
 
   .stack {
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-  }
-
-  .filter {
-    width: 280px;
   }
 
   .fields {

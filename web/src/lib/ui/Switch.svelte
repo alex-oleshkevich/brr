@@ -47,8 +47,8 @@
     width: 32px;
     height: 18px;
     padding: 0;
-    background: var(--bg-emphasis);
-    border: 1px solid var(--border-control);
+    background: var(--control-border);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-full);
     cursor: pointer;
     transition:
@@ -57,8 +57,8 @@
   }
 
   .track[aria-checked='true'] {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--brand);
+    border-color: var(--brand);
   }
 
   .thumb {
@@ -69,7 +69,7 @@
     height: 14px;
     background: #fff;
     border-radius: var(--radius-full);
-    box-shadow: var(--shadow-sm);
+    box-shadow: 0 1px 2px oklch(0.2 0.02 200 / 0.2);
     transition: transform var(--duration-fast) var(--ease-standard);
   }
 

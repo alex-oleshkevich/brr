@@ -1,20 +1,21 @@
 <script lang="ts">
+  import { dataOf } from '$lib/events/data';
   import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
-  import { page } from '$app/state';
-  import { ApiError, api, unwrap } from '$lib/api/client';
+  import { api, unwrap } from '$lib/api/client';
   import { events } from '$lib/api/events.svelte';
+  import { allBuilds, allProfiles, allTemplates } from '$lib/api/lists';
   import { liveQuery } from '$lib/api/live.svelte';
+  import { byNumber, byText, matchesText, sortRows, then, urlState } from '$lib/list.svelte';
   import AvailableBuilds from '$lib/builds/AvailableBuilds.svelte';
   import { detectBrowsers } from '$lib/builds/detect';
   import InstallDialog from '$lib/builds/InstallDialog.svelte';
   import { buildLabel, INSTALLABLE_SOURCES, SOURCE_NAMES, type BuildSource } from '$lib/builds/labels';
   import { resolveBuild } from '$lib/config/resolve';
   import { clock } from '$lib/clock.svelte';
-  import { bytes, relative } from '$lib/format';
+  import { bytes, count, relative } from '$lib/format';
   import Badge from '$lib/ui/Badge.svelte';
   import Button from '$lib/ui/Button.svelte';
-  import EmptyState from '$lib/ui/EmptyState.svelte';
+  import FilterBar from '$lib/ui/FilterBar.svelte';
   import Menu from '$lib/ui/Menu.svelte';
   import PageHeader from '$lib/ui/PageHeader.svelte';
   import Progress from '$lib/ui/Progress.svelte';
@@ -58,56 +59,73 @@
 
   const isSource = (value: string | null): value is BuildSource => value !== null && (INSTALLABLE_SOURCES as string[]).includes(value);
 
-  let tab = $state(page.url.searchParams.get('tab') === 'available' ? 'available' : 'installed');
-  let source = $state<BuildSource>(isSource(page.url.searchParams.get('source')) ? (page.url.searchParams.get('source') as BuildSource) : 'chrome');
+  const view = urlState({ tab: 'installed', source: 'chrome', q: '', engine: '', state: '', sort: 'version' });
+  const source = $derived(isSource(view.source) ? view.source : 'chrome');
   let installingOpen = $state(false);
   let detecting = $state(false);
   let progress = $state<Record<string, { bytes: number; total: number | null; extracting: boolean }>>({});
   // Installs started elsewhere (the CLI) have no row yet; the first progress event for one reloads the list.
   const asked = new Set<string>();
 
-  const profiles = liveQuery(async () => (await unwrap(api.GET('/v1/profiles'))).profiles, { kinds: ['profile.*', 'build.*'] });
-  const templatesQuery = liveQuery(async () => (await unwrap(api.GET('/v1/templates'))).templates, { kinds: ['template.*', 'build.*'] });
+  const profiles = liveQuery(allProfiles, { kinds: ['profile.*', 'build.*'] });
+  const templatesQuery = liveQuery(allTemplates, { kinds: ['template.*', 'build.*'] });
 
-  const list = liveQuery(async () => (await unwrap(api.GET('/v1/builds'))).builds, {
+  const list = liveQuery(allBuilds, {
     kinds: ['build.installed', 'build.install_failed', 'build.removed', 'build.channel_moved'],
   });
 
   onMount(() =>
     events.on(['build.install_progress', 'build.install_failed'], (e) => {
-      if (e.kind === 'build.install_progress') {
-        const data = e.data as { build_id: string; bytes: number; total?: number | null; phase: 'downloading' | 'extracting' };
+      const data = dataOf(e, 'build.install_progress');
+      if (data) {
         progress = { ...progress, [data.build_id]: { bytes: data.bytes, total: data.total ?? null, extracting: data.phase === 'extracting' } };
         if (!asked.has(data.build_id) && !list.data?.some((b) => b.id === data.build_id)) {
           asked.add(data.build_id);
           list.reload();
         }
-      } else if (e.kind === 'build.install_failed') {
-        const data = e.data as { error?: string };
-        if (data.error) toast.error('Browser version install failed', data.error);
+      } else {
+        const error = dataOf(e, 'build.install_failed')?.error;
+        if (error) toast.error('Browser version install failed', error);
       }
     }),
   );
 
-  $effect(() => {
-    const params = new URLSearchParams();
-    if (tab === 'available') {
-      params.set('tab', 'available');
-      params.set('source', source);
-    }
-    const query = params.toString();
-    void goto(query ? `/versions?${query}` : '/versions', { replaceState: true, keepFocus: true, noScroll: true });
-  });
+  const stateName = (state: string) => BUILD_STATE_LABELS[state] ?? state[0].toUpperCase() + state.slice(1);
+  const versionCompare = byText((b: BuildView) => b.version);
 
-  // Installing builds first, then newest; a finished install keeps its row.
-  const sorted = $derived(
-    list.data?.toSorted(
-      (a, b) =>
-        Number(b.state === 'installing') - Number(a.state === 'installing') ||
-        (b.installed_at ?? 0) - (a.installed_at ?? 0) ||
-        a.id.localeCompare(b.id),
+  // "Version" sorts by source, newest version first within it; the same order, reversed, when flipped.
+  const compares = {
+    version: then(
+      byText((b: BuildView) => (b.source === 'system' ? buildLabel(b) : SOURCE_NAMES[b.source])),
+      (a: BuildView, b: BuildView) => versionCompare(b, a),
     ),
+    engine: byText((b: BuildView) => ENGINE_NAMES[b.engine]),
+    state: byText((b: BuildView) => stateName(b.state)),
+    used: byNumber((b: BuildView) => usersCount(usage(b))),
+    size: byNumber((b: BuildView) => (b.source === 'system' ? null : b.size_bytes)),
+    installed: byNumber((b: BuildView) => b.installed_at),
+  };
+  const filtering = $derived(view.q.trim() !== '' || view.engine !== '' || view.state !== '');
+  const stateOptions = $derived([
+    { value: '', label: 'Any state' },
+    ...[...new Set((list.data ?? []).map((b) => b.state))].map((state) => ({ value: state, label: stateName(state) })),
+  ]);
+  const sorted = $derived(
+    list.data &&
+      sortRows(
+        list.data.filter(
+          (b) => matchesText(view.q, buildLabel(b), b.version, b.channel) && (!view.engine || b.engine === view.engine) && (!view.state || b.state === view.state),
+        ),
+        view.sort,
+        compares,
+      ),
   );
+
+  function clearFilters() {
+    view.q = '';
+    view.engine = '';
+    view.state = '';
+  }
 
   const installedKeys = $derived(new Set((list.data ?? []).map((b) => `${b.source}:${b.version}`)));
 
@@ -215,7 +233,7 @@
   {/snippet}
 </PageHeader>
 
-<InstallDialog bind:open={installingOpen} oninstalled={() => { tab = 'installed'; list.reload(); }} />
+<InstallDialog bind:open={installingOpen} oninstalled={() => { view.tab = 'installed'; list.reload(); }} />
 
 <div class="stack">
   <Tabs
@@ -223,32 +241,53 @@
       { id: 'installed', label: 'Installed' },
       { id: 'available', label: 'Available' },
     ]}
-    bind:value={tab}
+    bind:value={view.tab}
     label="Browser versions"
     idPrefix="builds"
   />
 
-  {#if tab === 'installed'}
+  {#if view.tab !== 'available'}
     <div role="tabpanel" id="builds-panel-installed" aria-labelledby="builds-tab-installed">
       <p class="hint">Capabilities: “Standard” means PDF, MHTML, screencast, unpacked extensions, HAR and request interception all work; only differences are listed.</p>
+      {#snippet clearAction()}
+        <Button onclick={clearFilters}>Clear filters</Button>
+      {/snippet}
+      {#if list.data?.length}
+        <FilterBar
+          label="Filter browser versions"
+          placeholder="Filter by name, version or channel"
+          bind:query={view.q}
+          filtered={filtering}
+          onclear={clearFilters}
+          shown={sorted?.length ?? 0}
+          total={list.data.length}
+          noun="version"
+        >
+          <Select label="Engine" hideLabel bind:value={view.engine} options={[{ value: '', label: 'Any engine' }, ...Object.entries(ENGINE_NAMES).map(([value, label]) => ({ value, label }))]} />
+          <Select label="State" hideLabel bind:value={view.state} options={stateOptions} />
+        </FilterBar>
+      {/if}
       <Table
         caption="Installed browser versions"
         columns={[
-          { key: 'build', label: 'Version', width: '19%' },
-          { key: 'engine', label: 'Engine', width: '11%' },
-          { key: 'state', label: 'State', width: '15%' },
-          { key: 'capabilities', label: 'Capabilities', width: '14%' },
-          { key: 'used', label: 'Used by', width: '23%' },
-          { key: 'size', label: 'Size', align: 'right', width: '8%' },
-          { key: 'installed', label: 'Installed', width: '10%' },
+          { key: 'version', label: 'Version', width: '21%', sortable: true },
+          { key: 'engine', label: 'Engine', width: '11%', sortable: true, priority: 2 },
+          { key: 'state', label: 'State', width: '15%', sortable: true },
+          { key: 'capabilities', label: 'Capabilities', width: '14%', priority: 2 },
+          { key: 'used', label: 'Used by', width: '21%', sortable: true, descFirst: true, priority: 2 },
+          { key: 'size', label: 'Size', align: 'right', width: '9%', sortable: true, descFirst: true, priority: 2 },
+          { key: 'installed', label: 'Installed', width: '11%', sortable: true, descFirst: true, priority: 2 },
           { key: 'actions', label: 'Actions', width: '48px', srOnly: true },
         ]}
         rows={sorted}
+        bind:sort={view.sort}
         key={(row: BuildView) => row.id}
         loading={list.loading}
         error={list.error}
         onretry={() => list.reload()}
-        empty={{ icon: 'package', title: 'No browser versions yet', description: 'Detect the browsers on this computer or install Google Chrome.' }}
+        empty={filtering
+          ? { title: 'No matching browser versions', description: 'Try another name, engine or state.', action: clearAction }
+          : { title: 'No browser versions yet', description: 'Detect the browsers on this computer or install Google Chrome.' }}
       >
         {#snippet row(build: BuildView)}
           <td class="wrap">
@@ -281,10 +320,10 @@
   {:else}
     <div role="tabpanel" id="builds-panel-available" aria-labelledby="builds-tab-available" class="stack">
       <div class="source-row">
-        <Select label="Source" hideLabel bind:value={source} options={INSTALLABLE_SOURCES.map((s) => ({ value: s, label: SOURCE_NAMES[s] }))} />
+        <Select label="Source" hideLabel bind:value={view.source} options={INSTALLABLE_SOURCES.map((s) => ({ value: s, label: SOURCE_NAMES[s] }))} />
       </div>
       {#key source}
-        <AvailableBuilds {source} {installedKeys} oninstall={() => { tab = 'installed'; list.reload(); }} />
+        <AvailableBuilds {source} {installedKeys} oninstall={() => { view.tab = 'installed'; list.reload(); }} />
       {/key}
     </div>
   {/if}
@@ -309,13 +348,13 @@
 
   .sub {
     display: block;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
   }
 
   .hint {
     margin: 0 0 var(--space-3);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
   }
 

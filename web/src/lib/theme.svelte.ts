@@ -1,3 +1,5 @@
+import { dataOf } from './events/data';
+import { getSettings } from '$lib/api/settings';
 import { api, unwrap } from './api/client';
 import { events } from './api/events.svelte';
 import { toast } from './ui/toast.svelte';
@@ -17,8 +19,7 @@ class Theme {
     dark.addEventListener('change', () => this.apply(this.pref));
 
     events.on(['settings.changed'], (e) => {
-      const keys = (e.data as { keys?: string[] } | null)?.keys;
-      if (keys?.includes('ui.theme')) void this.read();
+      if (dataOf(e, 'settings.changed')?.keys.includes('ui.theme')) void this.read();
     });
     await this.read();
   }
@@ -34,7 +35,7 @@ class Theme {
 
   private async read(): Promise<void> {
     try {
-      const { settings, sources } = await unwrap(api.GET('/v1/settings'));
+      const { settings, sources } = await getSettings();
       this.lockedByEnv = sources['ui.theme'] === 'env';
       this.apply(settings.ui?.theme ?? 'system');
     } catch {

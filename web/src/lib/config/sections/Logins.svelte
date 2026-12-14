@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dataOf, refOf } from '$lib/events/data';
   import { api, unwrap } from '$lib/api/client';
   import { liveQuery } from '$lib/api/live.svelte';
   import { fetchAll } from '$lib/api/paged.svelte';
@@ -34,7 +35,7 @@
   const checks = liveQuery(
     async () =>
       profileId ? (await unwrap(api.GET('/v1/profiles/{profile}/login-checks', { params: { path: { profile: profileId } } }))).login_checks : [],
-    { kinds: ['login.check_result', 'login.performed'], match: (e) => (e.data as { profile_id?: string } | null)?.profile_id === profileId },
+    { kinds: ['login.check_result', 'login.performed'], match: (e) => refOf(e, 'profile_id') === profileId },
   );
 
   type LoginCheck = components['schemas']['LoginCheck'];
@@ -49,9 +50,10 @@
       const suspended = new Map<string, number>();
       const ok = new Map<string, number>();
       for (const e of out.events) {
-        const data = e.data as { profile_id?: string; site?: string; status?: string } | null;
-        if (!data?.site || data.profile_id !== profileId) continue;
-        const book = e.kind === 'login.relogin_suspended' ? suspended : e.kind === 'login.check_result' && data.status === 'ok' ? ok : null;
+        const check = dataOf(e, 'login.check_result');
+        const data = check ?? dataOf(e, 'login.relogin_suspended');
+        if (!data || data.profile_id !== profileId) continue;
+        const book = check ? (check.status === 'ok' ? ok : null) : suspended;
         if (book && !book.has(data.site)) book.set(data.site, e.seq);
       }
       return new Set([...suspended].filter(([site, seq]) => seq > (ok.get(site) ?? 0)).map(([site]) => site));
@@ -278,13 +280,13 @@
   .paused {
     display: block;
     margin-top: var(--space-1);
-    color: var(--warning-fg);
+    color: var(--warning);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
 
   .when {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
   }
 

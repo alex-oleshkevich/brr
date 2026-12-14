@@ -63,7 +63,7 @@ test('the right key posts {key} and lands on next', async ({ page, pageErrors })
   await page.goto('/login?next=%2Fhistory%3Ftab%3Dfiles');
   await signIn(page, KEY);
 
-  await expect(page).toHaveURL((url) => url.pathname === '/history' && url.searchParams.get('tab') === 'files');
+  await expect(page).toHaveURL((url) => url.pathname === '/files');
   expect(seen.bodies).toEqual([{ key: KEY }]);
   expect(pageErrors).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { dataOf } from '../events/data';
 import { SvelteSet } from 'svelte/reactivity';
 import { redirectIfUnauthorized } from '../login';
 import { api, unwrap } from './client';
@@ -12,8 +13,8 @@ const UI_CLIENTS_LIMIT = 200;
 export const session: { clientId: string | null; uiClientIds: SvelteSet<string> } = { clientId: null, uiClientIds: new SvelteSet() };
 
 export function noteUiClient(e: Event): void {
-  const data = e.data as { client_id?: string; kind?: string } | null;
-  if (e.kind === 'client.created' && data?.kind === 'ui' && data.client_id) session.uiClientIds.add(data.client_id);
+  const data = dataOf(e, 'client.created');
+  if (data?.kind === 'ui') session.uiClientIds.add(data.client_id);
 }
 
 // Any call with the header tells whether the daemon still knows the client.

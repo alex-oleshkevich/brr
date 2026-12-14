@@ -41,19 +41,20 @@ test('profiles list: built-in profiles sit behind Show system profiles', async (
   expect(pageErrors).toEqual([]);
 });
 
-test('templates: built-in and yours sit in two groups with plain titles', async ({ page, pageErrors }) => {
+test('templates: one sortable table, built-ins marked and listed after yours, with plain titles', async ({ page, pageErrors }) => {
   await page.goto('/templates');
   await ready(page);
 
   await expect(page.getByRole('heading', { level: 1, name: 'Templates' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Built-in', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Yours', exact: true })).toBeVisible();
+  const table = page.getByRole('table', { name: 'Templates' });
+  for (const column of ['Name', 'Engine', 'Display', 'Proxy', 'Extensions', 'Profiles']) await expect(table.getByRole('columnheader', { name: column })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending');
   await expect(page.getByRole('link', { name: RECOMMENDED_TITLE })).toBeVisible();
   await expect(page.getByRole('link', { name: VISIBLE_TITLE })).toBeVisible();
 
-  const card = page.locator('article').filter({ has: page.getByRole('link', { name: RECOMMENDED_TITLE }) });
-  for (const fact of ['Engine', 'Display', 'Proxy', 'Extensions', 'Profiles made from it']) await expect(card.getByText(fact, { exact: true })).toBeVisible();
-  await card.getByRole('button', { name: /^Actions for / }).click();
+  const row = table.getByRole('row').filter({ has: page.getByRole('link', { name: RECOMMENDED_TITLE }) });
+  await expect(row).toContainText('Built-in');
+  await row.getByRole('button', { name: /^Actions for / }).click();
   await expect(page.getByRole('menuitem', { name: 'Duplicate', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'New profile from this' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: /^Delete/ })).toHaveCount(0);
@@ -176,14 +177,12 @@ test('backups tab: back up, then restore under a name you choose', async ({ page
   expect(pageErrors).toEqual([]);
 });
 
-test('settings storage backups: restore pre-fills a valid name, rejects an invalid one inline, and creates the profile', async ({ page, request, pageErrors }) => {
+test('storage page backups: restore pre-fills a valid name, rejects an invalid one inline, and creates the profile', async ({ page, request, pageErrors }) => {
   test.setTimeout(SLOW_BACKUP_MS);
-  await page.goto('/?settings=storage');
+  await page.goto('/storage');
   await ready(page);
-  const settings = page.locator('dialog[open]').filter({ has: page.getByRole('navigation', { name: 'Settings sections' }) });
-  await settings.getByRole('tab', { name: /Backups/ }).click();
 
-  const row = settings.getByRole('row', { name: new RegExp(DELETE_PROFILE) }).first();
+  const row = page.getByRole('table', { name: 'Backups' }).getByRole('row', { name: new RegExp(DELETE_PROFILE) }).first();
   await expect(row.getByText(/deleted profile/)).toHaveCount(0);
   await row.getByRole('button', { name: `Actions for the ${DELETE_PROFILE} backup` }).click();
   await page.getByRole('menuitem', { name: 'Restore as new profile…' }).click();

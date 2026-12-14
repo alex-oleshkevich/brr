@@ -2,7 +2,7 @@ import type { BrrEvent } from '$lib/api/events.svelte';
 import { session } from '$lib/api/session';
 import { SOURCE_NAMES } from '$lib/builds/labels';
 import { clock } from '$lib/clock.svelte';
-import { bytes, usd } from '$lib/format';
+import { bytes, clip, usd } from '$lib/format';
 import { ATTACHED, names } from './names.svelte';
 
 const MAX_LENGTH = 160;
@@ -223,6 +223,10 @@ function describe(e: BrrEvent, data: Data): string | null {
       return data.healthy
         ? `Proxy healthy${data.exit_ip ? ` · ${data.exit_ip}` : ''}${data.country ? ` (${data.country})` : ''}`
         : `Proxy unhealthy${data.error ? `: ${text(data.error)}` : ''}`;
+    case 'host.unreachable':
+      return `Host ${text(data.name)} is unreachable${data.error ? `: ${text(data.error)}` : ''}`;
+    case 'host.recovered':
+      return `Host ${text(data.name)} is reachable again`;
     case 'limits.changed':
     case 'settings.changed':
       return `${e.kind === 'limits.changed' ? 'Capacity' : 'Settings'} changed: ${(data.keys as string[]).join(', ')}`;
@@ -257,5 +261,5 @@ export function summarize(e: BrrEvent): string {
 
   if (uiInitiated(e, data)) line += ' · by you';
 
-  return line.length > MAX_LENGTH ? line.slice(0, MAX_LENGTH - 1) + '…' : line;
+  return clip(line, MAX_LENGTH);
 }

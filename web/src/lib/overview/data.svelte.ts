@@ -1,114 +1,68 @@
 import { api, unwrap } from '$lib/api/client';
+import { getSettings } from '$lib/api/settings';
+import { fetchAll } from '$lib/api/paged.svelte';
 import { liveQuery, type LiveQuery } from '$lib/api/live.svelte';
 import type { components } from '$lib/api/schema';
+import { FINAL_STATES } from '$lib/runs/runs';
 
 type Schemas = components['schemas'];
 
-const DAY_MS = 86_400_000;
-const BACKUP_EVENTS_LIMIT = 200;
+const HOUR_MS = 3_600_000;
+const RECENT_RUNS = 5;
+const CALLS_PAGE = 1000;
 // Failed launches never set started_at; look past a few of them for a run that did start.
 const FIRST_RUN_LIMIT = 100;
-const PAGE_LIMIT = 200;
 const AGENT_KINDS = ['mcp', 'rest'];
 
-// Queries shared by several Overview cards; call once from the page so the effects belong to it.
+// The Overview's own queries; Profiles, builds, captcha and storage come from the attention module, which already loads them.
 export interface OverviewData {
-  builds: LiveQuery<Schemas['BuildView'][]>;
-  profiles: LiveQuery<Schemas['Profile'][]>;
-  templates: LiveQuery<Schemas['Template'][]>;
-  pools: LiveQuery<Schemas['Pool'][]>;
-  captcha: LiveQuery<Schemas['SettingsView']>;
-  stats: LiveQuery<Schemas['DayStats'][]>;
   traffic: LiveQuery<Schemas['UsageHistoryOutput']>;
-  balance: LiveQuery<Schemas['CaptchaBalanceOutput'] | null>;
-  storage: LiveQuery<Schemas['StorageUsageOutput']>;
-  failedBackups: LiveQuery<{ profileId: string; error: string }[]>;
   clients: LiveQuery<Schemas['ClientView'][]>;
+  calls: LiveQuery<Schemas['McpCallSummary'][]>;
+  grants: LiveQuery<Schemas['OauthGrant'][]>;
+  doctor: LiveQuery<Schemas['Check'][]>;
+  settings: LiveQuery<Schemas['SettingsGetOutput']>;
+  hosts: LiveQuery<Schemas['Host'][]>;
+  recent: LiveQuery<Schemas['Instance'][]>;
   firstRun: LiveQuery<boolean>;
   hasAgent: () => boolean;
 }
 
 export function overviewData(): OverviewData {
-  const builds = liveQuery(async () => (await unwrap(api.GET('/v1/builds'))).builds, {
-    kinds: ['build.*'],
-  });
-  const profiles = liveQuery(async () => (await unwrap(api.GET('/v1/profiles'))).profiles, {
-    kinds: ['profile.*', 'login.*'],
-  });
-  const templates = liveQuery(async () => (await unwrap(api.GET('/v1/templates'))).templates, {
-    kinds: ['template.*'],
-  });
-  const pools = liveQuery(
-    async () => {
-      const all: Schemas['Pool'][] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await unwrap(api.GET('/v1/proxy-pools', { params: { query: { limit: PAGE_LIMIT, cursor } } }));
-        all.push(...page.pools);
-        cursor = page.next_cursor ?? undefined;
-      } while (cursor);
-
-      return all;
-    },
-    { kinds: ['proxy.*'] },
-  );
-  const captcha = liveQuery(() => unwrap(api.GET('/v1/captcha/settings')), { kinds: ['captcha.*'] });
-  const stats = liveQuery(async () => (await unwrap(api.GET('/v1/captcha/stats', { params: { query: { days: 7 } } }))).days, {
-    kinds: ['captcha.*'],
-  });
   // A running run's bytes are in the current bucket, so the totals follow every state change.
-  const traffic = liveQuery(() => unwrap(api.GET('/v1/usage/history', { params: { query: { window: '7d' } } })), {
-    kinds: ['instance.*'],
-  });
-  // The balance is a paid provider call: fetched on load and on captcha events only, and only with a key.
-  const balance = liveQuery(
-    async () => {
-      if (!captcha.data?.api_key?.set) return null;
-
-      return unwrap(api.GET('/v1/captcha/balance'));
-    },
-    { kinds: ['captcha.*'] },
-  );
-  const storage = liveQuery(() => unwrap(api.GET('/v1/storage/usage')), {
-    kinds: ['backup.*', 'instance.state_changed', 'retention.*', 'artifact.*'],
-  });
-  // The newest backup event per Profile decides whether its last backup failed.
-  const failedBackups = liveQuery(
-    async () => {
-      const { events } = await unwrap(
-        api.GET('/v1/events', {
-          params: { query: { kinds: 'backup.failed,backup.completed', from_ts: Date.now() - 7 * DAY_MS, order: 'desc', limit: BACKUP_EVENTS_LIMIT } },
-        }),
-      );
-      const newest = new Map<string, { failed: boolean; error?: string }>();
-      for (const e of events) {
-        const data = e.data as { profile_id: string; error?: string };
-        if (!newest.has(data.profile_id)) newest.set(data.profile_id, { failed: e.kind === 'backup.failed', error: data.error });
-      }
-
-      return [...newest].filter(([, v]) => v.failed).map(([profileId, v]) => ({ profileId, error: v.error ?? 'The last backup failed' }));
-    },
-    { kinds: ['backup.*'] },
-  );
+  const traffic = liveQuery(() => unwrap(api.GET('/v1/usage/history', { params: { query: { window: '7d' } } })), { kinds: ['instance.*'] });
   const clients = liveQuery(async () => (await unwrap(api.GET('/v1/clients'))).clients, { kinds: ['client.*', 'lease.*'] });
+  // MCP calls emit no event; the hour is read when the Overview opens and when an agent comes or goes.
+  const calls = liveQuery(
+    () =>
+      fetchAll(async (cursor) => {
+        const out = await unwrap(api.GET('/v1/mcp/calls', { params: { query: { since: Date.now() - HOUR_MS, limit: CALLS_PAGE, cursor } } }));
+        return { items: out.calls, next: out.next_cursor };
+      }),
+    { kinds: ['client.*'] },
+  );
+  const grants = liveQuery(async () => (await unwrap(api.GET('/v1/oauth/grants'))).grants, { kinds: ['client.*'] });
+  const doctor = liveQuery(async () => (await unwrap(api.GET('/v1/system/doctor'))).checks, { kinds: ['settings.changed', 'build.*'] });
+  const settings = liveQuery(() => getSettings(), { kinds: ['settings.changed'] });
+  const hosts = liveQuery(async () => (await unwrap(api.GET('/v1/hosts'))).hosts, { kinds: ['instance.state_changed', 'settings.changed'] });
+  const recent = liveQuery(async () => (await unwrap(api.GET('/v1/instances', { params: { query: { state: FINAL_STATES, limit: RECENT_RUNS } } }))).instances, {
+    kinds: ['instance.state_changed'],
+  });
   const firstRun = liveQuery(async () => (await unwrap(api.GET('/v1/instances', { params: { query: { limit: FIRST_RUN_LIMIT } } }))).instances.some((i) => i.started_at), {
-    kinds: ['instance.*'],
+    kinds: ['instance.state_changed'],
   });
 
   return {
-    builds,
-    profiles,
-    templates,
-    pools,
-    captcha,
-    stats,
     traffic,
-    balance,
-    storage,
-    failedBackups,
     clients,
+    calls,
+    grants,
+    doctor,
+    settings,
+    hosts,
+    recent,
     firstRun,
-    hasAgent: () => clients.data?.some((c) => AGENT_KINDS.includes(c.kind)) ?? false,
+    hasAgent: () => clients.data?.some((c) => AGENT_KINDS.includes(c.kind) && !c.ended_at) ?? false,
   };
 }
 

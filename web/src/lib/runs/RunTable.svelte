@@ -55,7 +55,7 @@
   {loading}
   {error}
   {onretry}
-  empty={{ icon: 'play', title: 'No runs', compact, action: empty }}
+  empty={{ title: 'No runs', compact, action: empty }}
   rowClass={() => 'clickable'}
 >
   {#snippet row(run: Instance)}
@@ -84,7 +84,7 @@
       {#if failed}
         <Badge dot tone={failed.tone}>{failed.label}</Badge>
       {:else if isFinal(run)}
-        {runResult(run)}
+        <Badge>{runResult(run)}</Badge>
       {:else}
         <StateBadge kind="instance" state={run.state} label={run.kind === 'live' && run.state === 'attached' ? 'Connected' : undefined} />
       {/if}

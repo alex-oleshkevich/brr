@@ -97,7 +97,7 @@
 
   .help {
     margin-top: var(--space-2);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
@@ -106,14 +106,14 @@
     margin: var(--space-1) 0 0;
     padding: 0;
     list-style: none;
-    color: var(--danger-fg);
+    color: var(--danger);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
 
   .count {
     margin-top: var(--space-1);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }

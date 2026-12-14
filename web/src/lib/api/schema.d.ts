@@ -695,6 +695,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/instances/{instance_id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The end of a browser's log with control sequences stripped; GET /v1/instances/{instance_id}/log/raw downloads the whole file */
+        get: operations["instance.log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/instances/{instance_id}/promote": {
         parameters: {
             query?: never;
@@ -1471,6 +1488,23 @@ export interface paths {
         };
         /** Daemon version, memory and CPU load of this machine */
         get: operations["system.info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/system/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The end of the daemon's log with control sequences stripped; GET /v1/system/log/raw downloads the whole file */
+        get: operations["system.log"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3633,6 +3667,21 @@ export interface components {
             kind: "proxy.health";
         } | {
             data: {
+                error?: string | null;
+                host_id: components["schemas"]["HostId"];
+                name: string;
+            };
+            /** @constant */
+            kind: "host.unreachable";
+        } | {
+            data: {
+                host_id: components["schemas"]["HostId"];
+                name: string;
+            };
+            /** @constant */
+            kind: "host.recovered";
+        } | {
+            data: {
                 keys: string[];
             };
             /** @constant */
@@ -4126,6 +4175,14 @@ export interface components {
         InstanceListOutput: {
             instances: components["schemas"]["Instance"][];
             next_cursor?: string | null;
+        };
+        InstanceLogInput: {
+            instance_id: components["schemas"]["InstanceId"];
+            /**
+             * Format: uint32
+             * @description How much of the end to read, 1 to 1024 KiB; default 64
+             */
+            max_kb?: number | null;
         };
         InstancePromoteInput: {
             instance_id: components["schemas"]["InstanceId"];
@@ -4876,6 +4933,7 @@ export interface components {
             queue_pos: number;
             /** Format: int64 */
             queued_at: number;
+            reason: string;
         };
         /** @enum {string} */
         Recency: "day" | "week" | "month" | "year";
@@ -5330,6 +5388,8 @@ export interface components {
             vault: components["schemas"]["VaultSettings"];
         };
         SettingsGetOutput: {
+            restart_pending: string[];
+            restart_required: string[];
             secrets: {
                 [key: string]: components["schemas"]["SecretStatus"];
             };
@@ -5449,7 +5509,7 @@ export interface components {
             type: components["schemas"]["SubjectType"];
         };
         /** @enum {string} */
-        SubjectType: "instance" | "tab" | "client" | "lease" | "build" | "profile" | "extension" | "artifact" | "proxy" | "system";
+        SubjectType: "instance" | "tab" | "client" | "lease" | "build" | "profile" | "extension" | "artifact" | "proxy" | "host" | "system";
         SweepCounts: {
             /** Format: uint32 */
             artifacts: number;
@@ -5509,6 +5569,13 @@ export interface components {
             /** Format: uint64 */
             mem_total_mb: number;
             version: string;
+        };
+        SystemLogInput: {
+            /**
+             * Format: uint32
+             * @description How much of the end to read, 1 to 1024 KiB; default 64
+             */
+            max_kb?: number | null;
         };
         Tab: {
             /** Format: int64 */
@@ -5798,6 +5865,12 @@ export interface components {
             /** Format: uint64 */
             timeout?: number | null;
             url?: string | null;
+        };
+        Tail: {
+            /** Format: uint64 */
+            size_bytes: number;
+            text: string;
+            truncated: boolean;
         };
         Taken: {
             lease: components["schemas"]["Lease"];
@@ -7704,6 +7777,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Instance"];
+                };
+            };
+            /** @description error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "instance.log": {
+        parameters: {
+            query?: {
+                max_kb?: number | null;
+            };
+            header?: never;
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tail"];
                 };
             };
             /** @description error */
@@ -10331,6 +10437,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            /** @description error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "system.log": {
+        parameters: {
+            query?: {
+                max_kb?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tail"];
                 };
             };
             /** @description error */

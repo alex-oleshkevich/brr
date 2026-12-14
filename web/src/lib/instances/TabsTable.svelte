@@ -12,6 +12,7 @@
   import Table from '$lib/ui/Table.svelte';
   import { refocusIfLost } from '$lib/ui/focus';
   import { toast } from '$lib/ui/toast.svelte';
+  import { solveCaptcha } from './actions';
 
   type Tab = components['schemas']['Tab'];
 
@@ -22,6 +23,7 @@
     onretry,
     selected,
     onchange,
+    oninspect,
   }: {
     tabs: Tab[] | undefined;
     loading: boolean;
@@ -29,6 +31,7 @@
     onretry: () => void;
     selected?: string | null;
     onchange: () => void;
+    oninspect: (tab: Tab) => void;
   } = $props();
 
   const columns = [
@@ -53,6 +56,15 @@
       onchange();
     } catch (e) {
       toast.apiError(e, tab.pinned ? "Couldn't unpin the tab" : "Couldn't pin the tab");
+    }
+  }
+
+  async function activate(tab: Tab) {
+    try {
+      await unwrap(api.POST('/v1/tabs/{tab_id}/switch', { params: { path: { tab_id: tab.id } }, body: {} }));
+      toast.success('Brought to the front');
+    } catch (e) {
+      toast.apiError(e, "Couldn't bring the tab to the front");
     }
   }
 
@@ -113,6 +125,10 @@
         label="Actions for {title(tab)}"
         items={[
           { label: 'Show in live view', onselect: () => show(tab) },
+          { label: 'Tools…', onselect: () => oninspect(tab) },
+          { label: 'Bring to front', onselect: () => activate(tab) },
+          { label: 'Solve captcha with provider', onselect: () => solveCaptcha(tab.id, tab.lease?.client_label) },
+          'separator',
           { label: tab.pinned ? 'Unpin' : 'Pin', onselect: () => pin(tab) },
           { label: 'Close tab…', tone: 'danger', onselect: () => close(tab) },
         ]}
@@ -154,12 +170,12 @@
   }
 
   .title:hover {
-    color: var(--accent-text);
+    color: var(--brand);
     text-decoration: underline;
   }
 
   .url {
-    color: var(--text-tertiary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
@@ -171,7 +187,7 @@
     min-width: 0;
   }
 
-  :global(tr.tab-highlight td) {
-    background: var(--accent-subtle);
+  :global(tr.tab-highlight) {
+    background: var(--brand-soft);
   }
 </style>

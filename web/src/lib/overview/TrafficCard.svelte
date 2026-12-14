@@ -39,7 +39,7 @@
 <style>
   .summary {
     margin-top: var(--space-3);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }

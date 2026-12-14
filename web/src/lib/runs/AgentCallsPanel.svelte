@@ -12,6 +12,7 @@
   import CodeBlock from '$lib/ui/CodeBlock.svelte';
   import Dialog from '$lib/ui/Dialog.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
+  import OrderLabel from '$lib/ui/OrderLabel.svelte';
   import PagedFooter from '$lib/ui/PagedFooter.svelte';
   import SegmentedControl from '$lib/ui/SegmentedControl.svelte';
   import Select from '$lib/ui/Select.svelte';
@@ -45,7 +46,6 @@
   });
 
   function updateUrl(changes: Record<string, string | null>) {
-    if (page.url.searchParams.get('tab') !== 'agent-calls') return;
     const url = new URL(page.url);
     for (const [key, value] of Object.entries(changes)) {
       if (value) url.searchParams.set(key, value);
@@ -156,6 +156,7 @@
     <div class="tool"><Select label="Tool" bind:value={tool} options={toolOptions} /></div>
     <div class="client"><Select label="Client" bind:value={clientId} options={clientOptions} /></div>
     <SegmentedControl label="Result" bind:value={result} options={RESULT_OPTIONS} />
+    <div class="order"><OrderLabel /></div>
   </div>
 
   <Table
@@ -247,6 +248,10 @@
     gap: var(--space-3);
   }
 
+  .order {
+    margin-left: auto;
+  }
+
   .tool,
   .client {
     width: min(240px, 100%);
@@ -267,7 +272,7 @@
   }
 
   .tool-link:hover {
-    color: var(--accent);
+    color: var(--brand);
     text-decoration: underline;
   }
 
@@ -286,7 +291,7 @@
 
   .muted {
     margin: 0;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   h3 {

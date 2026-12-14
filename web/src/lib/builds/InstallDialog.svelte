@@ -109,7 +109,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    color: var(--danger-fg);
+    color: var(--danger);
     font-size: var(--text-sm-size);
   }
 

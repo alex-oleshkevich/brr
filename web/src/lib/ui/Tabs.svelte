@@ -48,18 +48,22 @@
   .tabs {
     display: flex;
     gap: var(--space-5);
+    overflow-x: auto;
     border-bottom: 1px solid var(--border);
+    scrollbar-width: none;
   }
 
   button {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    flex-shrink: 0;
     height: 36px;
     padding: 0;
+    white-space: nowrap;
     background: none;
     border: 0;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-weight: 500;
     cursor: pointer;
     transition: color var(--duration-fast) var(--ease-standard);
@@ -71,6 +75,6 @@
 
   button[aria-selected='true'] {
     color: var(--text);
-    box-shadow: inset 0 -2px var(--accent);
+    box-shadow: inset 0 -2px var(--brand);
   }
 </style>

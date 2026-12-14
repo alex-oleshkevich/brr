@@ -17,17 +17,15 @@
   .badge {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: 6px;
     height: 20px;
     padding: 0 var(--space-2);
-    border: 1px solid var(--tone-border);
-    border-radius: var(--radius-sm);
-    background: var(--tone-bg);
-    color: var(--tone-fg);
+    border-radius: var(--radius-full);
+    background: var(--tone-soft);
+    color: var(--tone);
     font-size: var(--text-xs-size);
     line-height: var(--text-xs-line);
     font-weight: 500;
-    letter-spacing: 0.01em;
     white-space: nowrap;
   }
 
@@ -35,7 +33,7 @@
     width: 6px;
     height: 6px;
     border-radius: var(--radius-full);
-    background: var(--tone-solid);
+    background: currentColor;
   }
 
   .stale {
@@ -43,37 +41,27 @@
   }
 
   .badge-neutral {
-    --tone-fg: var(--neutral-fg);
-    --tone-bg: var(--neutral-bg);
-    --tone-border: var(--neutral-border);
-    --tone-solid: var(--neutral-solid);
+    --tone: var(--text-muted);
+    --tone-soft: var(--surface-sunken);
   }
 
   .badge-accent {
-    --tone-fg: var(--accent-text);
-    --tone-bg: var(--accent-subtle);
-    --tone-border: var(--accent-border);
-    --tone-solid: var(--accent);
+    --tone: var(--brand);
+    --tone-soft: var(--brand-soft);
   }
 
   .badge-success {
-    --tone-fg: var(--success-fg);
-    --tone-bg: var(--success-bg);
-    --tone-border: var(--success-border);
-    --tone-solid: var(--success-solid);
+    --tone: var(--success);
+    --tone-soft: var(--success-soft);
   }
 
   .badge-warning {
-    --tone-fg: var(--warning-fg);
-    --tone-bg: var(--warning-bg);
-    --tone-border: var(--warning-border);
-    --tone-solid: var(--warning-solid);
+    --tone: var(--warning);
+    --tone-soft: var(--warning-soft);
   }
 
   .badge-danger {
-    --tone-fg: var(--danger-fg);
-    --tone-bg: var(--danger-bg);
-    --tone-border: var(--danger-border);
-    --tone-solid: var(--danger-solid);
+    --tone: var(--danger);
+    --tone-soft: var(--danger-soft);
   }
 </style>

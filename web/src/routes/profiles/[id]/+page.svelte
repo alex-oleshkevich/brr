@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { getSettings } from '$lib/api/settings';
   import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { ApiError, api, unwrap } from '$lib/api/client';
+  import { allBuilds, allExtensions, allPools, allProxies } from '$lib/api/lists';
   import { events } from '$lib/api/events.svelte';
   import { liveQuery } from '$lib/api/live.svelte';
   import { ENDED_STATES } from '$lib/state';
@@ -36,7 +38,6 @@
   import CookiesDialog from '$lib/profiles/CookiesDialog.svelte';
   import BookmarksDialog from '$lib/profiles/BookmarksDialog.svelte';
   import { canonical, engineOf, type GlobalSettings, type ProfileExtension, type Settings } from '$lib/config/form';
-  import { settingsHref } from '$lib/settings/sections';
 
   type Profile = components['schemas']['Profile'];
   type PatchBody = Partial<components['schemas']['ProfileUpdateInput']>;
@@ -162,29 +163,17 @@
     }
   }
 
-  async function loadProxies(): Promise<components['schemas']['Proxy'][]> {
-    const all: components['schemas']['Proxy'][] = [];
-    let cursor: string | null | undefined = undefined;
-    for (let pageNo = 0; pageNo < 5; pageNo++) {
-      const out: components['schemas']['ProxyListOutput'] = await unwrap(api.GET('/v1/proxies', { params: { query: { limit: 100, cursor } } }));
-      all.push(...out.proxies);
-      cursor = out.next_cursor;
-      if (!cursor) break;
-    }
-    return all;
-  }
-
   $effect(() => {
     void profileId;
     void load();
   });
 
   onMount(() => {
-    void unwrap(api.GET('/v1/settings')).then((out) => (defaults = out.settings), (e) => toast.apiError(e, "Couldn't load settings"));
-    void unwrap(api.GET('/v1/builds')).then((out) => (builds = out.builds), (e) => toast.apiError(e, "Couldn't load builds"));
-    void loadProxies().then((all) => (proxies = all), (e) => toast.apiError(e, "Couldn't load proxies"));
-    void unwrap(api.GET('/v1/proxy-pools')).then((out) => (pools = out.pools), (e) => toast.apiError(e, "Couldn't load proxy pools"));
-    void unwrap(api.GET('/v1/extensions')).then((out) => (library = out.extensions), (e) => toast.apiError(e, "Couldn't load extensions"));
+    void getSettings().then((out) => (defaults = out.settings), (e) => toast.apiError(e, "Couldn't load settings"));
+    void allBuilds().then((items) => (builds = items), (e) => toast.apiError(e, "Couldn't load builds"));
+    void allProxies().then((all) => (proxies = all), (e) => toast.apiError(e, "Couldn't load proxies"));
+    void allPools().then((items) => (pools = items), (e) => toast.apiError(e, "Couldn't load proxy pools"));
+    void allExtensions().then((items) => (library = items), (e) => toast.apiError(e, "Couldn't load extensions"));
 
     const off = events.on(['profile.updated'], (e) => {
       if (e.subject.id !== profileId) return;
@@ -206,7 +195,7 @@
       tone: 'warning',
       title: `${proxyName(proxy)} is unhealthy`,
       description: `${unhealthyReason(proxy)}. Launches with this proxy fail until it is fixed.`,
-      action: { label: 'Open Proxies', onclick: () => void goto(settingsHref('proxies')) },
+      action: { label: 'Open Proxies', onclick: () => void goto('/proxies') },
     });
   }
 
@@ -369,12 +358,6 @@
     {/snippet}
 
 
-  {#if running}
-    <p class="banner">
-      <Icon name="info" />
-      {#if queued}{current.name} is waiting for a free slot. Changes apply after it starts and restarts.{:else}{current.name} is running. Changes apply after it restarts.{/if}
-    </p>
-  {/if}
   {#if changedElsewhere}
     <p class="banner">
       <Icon name="info" /> This profile changed elsewhere.
@@ -409,7 +392,7 @@
           <p class="quota"><Badge tone="danger">Over quota</Badge> Launches are refused until usage drops below {bytes(current.disk_quota_bytes)}.</p>
         {/if}
       </Card>
-      <Card title="Recent runs">
+      <Card title="Recent runs" flush>
         <RunTable runs={recentRuns.data ?? []} loading={recentRuns.loading} error={recentRuns.error} compact hideProfile onretry={() => recentRuns.reload()} />
       </Card>
     </div>
@@ -432,6 +415,12 @@
       {/if}
     </Card>
   {:else}
+    {#if running}
+      <p class="banner">
+        <Icon name="info" />
+        {#if queued}{current.name} is waiting for a free slot. Changes apply after it starts and restarts.{:else}{current.name} is running. Changes apply after it restarts.{/if}
+      </p>
+    {/if}
     {#if current.template_name}
       <p class="banner">
         <Icon name="info" />
@@ -495,7 +484,7 @@
     align-items: center;
     gap: var(--space-2);
     margin-top: var(--space-3);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .actions-row {
@@ -510,9 +499,9 @@
     gap: var(--space-2);
     margin-bottom: var(--space-4);
     padding: var(--space-3) var(--space-4);
-    background: var(--bg-subtle);
+    background: var(--surface-sunken);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 </style>

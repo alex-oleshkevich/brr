@@ -29,14 +29,10 @@
 {/if}
 
 <style>
+  /* On a phone the dot alone says whether there is room; the page title needs the width. */
   @media (max-width: 639px) {
     .text {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
+      display: none;
     }
   }
 </style>

@@ -11,6 +11,8 @@
     "e2e": "playwright test --config tests/e2e/playwright.config.ts"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "openapi-fetch": "^0.17.0"
   },
   "devDependencies": {

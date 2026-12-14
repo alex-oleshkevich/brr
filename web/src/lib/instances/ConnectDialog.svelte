@@ -4,7 +4,6 @@
   import CodeBlock from '$lib/ui/CodeBlock.svelte';
   import Dialog from '$lib/ui/Dialog.svelte';
   import { profileLabel } from './actions';
-  import { settingsHref } from '$lib/settings/sections';
 
   type Instance = components['schemas']['Instance'];
 
@@ -36,7 +35,7 @@
     </section>
   </div>
   {#snippet footer()}
-    <Button href={settingsHref('agents')}>More ways to connect</Button>
+    <Button href="/agents/connect">More ways to connect</Button>
     <Button variant="primary" onclick={() => (open = false)}>Close</Button>
   {/snippet}
 </Dialog>
@@ -49,13 +48,13 @@
   }
 
   h3 {
-    font-size: var(--text-md-size);
+    font-size: var(--text-lg-size);
     font-weight: 600;
     margin-bottom: var(--space-1);
   }
 
   p {
     margin-bottom: var(--space-2);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 </style>

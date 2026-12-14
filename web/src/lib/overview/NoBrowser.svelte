@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dataOf } from '$lib/events/data';
   import { api, unwrap } from '$lib/api/client';
   import { events } from '$lib/api/events.svelte';
   import type { components } from '$lib/api/schema';
@@ -25,18 +26,18 @@
 
   $effect(() => {
     const offProgress = events.on(['build.install_progress'], (e) => {
-      const data = e.data as { build_id: string; bytes: number; total?: number | null; phase: 'downloading' | 'extracting' };
-      if (data.build_id === watchedId) progress = { bytes: data.bytes, total: data.total ?? null, extracting: data.phase === 'extracting' };
+      const data = dataOf(e, 'build.install_progress');
+      if (data && data.build_id === watchedId) progress = { bytes: data.bytes, total: data.total ?? null, extracting: data.phase === 'extracting' };
     });
     const offFailed = events.on(['build.install_failed'], (e) => {
-      const data = e.data as { build_id: string; error?: string };
-      if (data.build_id !== watchedId) return;
+      const data = dataOf(e, 'build.install_failed');
+      if (!data || data.build_id !== watchedId) return;
       installError = data.error ?? 'The install failed.';
       installId = null;
       progress = null;
     });
     const offInstalled = events.on(['build.installed'], (e) => {
-      if ((e.data as { build_id: string }).build_id === watchedId) installId = null;
+      if (dataOf(e, 'build.installed')?.build_id === watchedId) installId = null;
     });
     return () => {
       offProgress();
@@ -98,13 +99,13 @@
   }
 
   .note {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
 
   .error {
     margin-top: var(--space-3);
-    color: var(--danger-fg);
+    color: var(--danger);
   }
 </style>

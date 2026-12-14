@@ -189,7 +189,7 @@
 
   .row.off .site,
   .row.off .user {
-    color: var(--text-tertiary);
+    color: var(--text-muted);
   }
 
   .site {
@@ -197,12 +197,12 @@
   }
 
   .user {
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .note {
     grid-column: 2;
-    color: var(--text-tertiary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }

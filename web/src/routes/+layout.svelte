@@ -1,4 +1,6 @@
 <script lang="ts">
+  import '@fontsource-variable/geist/wght.css';
+  import '@fontsource-variable/geist-mono/wght.css';
   import '$lib/styles/tokens.css';
   import '$lib/styles/base.css';
   import type { Snippet } from 'svelte';
@@ -8,8 +10,7 @@
   import { events } from '$lib/api/events.svelte';
   import { startSession } from '$lib/api/session';
   import { auth } from '$lib/auth.svelte';
-  import { nav } from '$lib/nav';
-  import SettingsDialog from '$lib/settings/SettingsDialog.svelte';
+  import { activeEntry, nav } from '$lib/nav';
   import { theme } from '$lib/theme.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Icon from '$lib/ui/Icon.svelte';
@@ -18,9 +19,9 @@
   import Sidebar from '$lib/ui/Sidebar.svelte';
   import Skeleton from '$lib/ui/Skeleton.svelte';
   import CapacityPill from '$lib/ui/CapacityPill.svelte';
+  import CommandPalette from '$lib/ui/CommandPalette.svelte';
   import NotificationBell from '$lib/ui/NotificationBell.svelte';
   import NeedsYouBar from '$lib/attention/NeedsYouBar.svelte';
-  import { notifications } from '$lib/notifications.svelte';
   import ThemeToggle from '$lib/ui/ThemeToggle.svelte';
   import Toaster from '$lib/ui/Toaster.svelte';
   import Topbar from '$lib/ui/Topbar.svelte';
@@ -36,6 +37,8 @@
   let version = $state<string>();
   let drawer = $state<HTMLDialogElement>();
   let drawerOpen = $state(false);
+  let paletteOpen = $state(false);
+  const entry = $derived(activeEntry(page.url));
 
   async function start() {
     status = 'starting';
@@ -47,7 +50,6 @@
     }
     status = 'ready';
     events.connect();
-    void notifications.start();
     version = (await auth.load().catch(() => undefined))?.version;
   }
 
@@ -74,10 +76,16 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <div class="shell">
-  <div class="static-sidebar"><Sidebar items={nav} {version} /></div>
+  <div class="static-sidebar"><Sidebar groups={nav} {version} /></div>
 
   <div class="column">
-    <Topbar menuExpanded={drawerOpen} onmenu={() => drawer?.showModal()}>
+    <Topbar
+      menuExpanded={drawerOpen}
+      onmenu={() => (drawer?.showModal(), (drawerOpen = true))}
+      onsearch={() => (paletteOpen = true)}
+      title={entry?.item.label}
+      context={entry?.group}
+    >
       {#if status === 'ready'}<CapacityPill />{/if}
       <NotificationBell />
       <ThemeToggle />
@@ -122,11 +130,11 @@
   onclose={() => (drawerOpen = false)}
   onclick={(e) => e.target === drawer && drawer?.close()}
 >
-  <Sidebar items={nav} {version} />
+  <Sidebar groups={nav} {version} />
 </dialog>
 {/if}
 
-{#if status === 'ready' && !login}<SettingsDialog />{/if}
+{#if status === 'ready' && !login && !bare}<CommandPalette bind:open={paletteOpen} />{/if}
 <Toaster />
 <ConfirmHost />
 
@@ -139,7 +147,7 @@
     padding: var(--space-2) var(--space-3);
     background: var(--surface-raised);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md);
+    box-shadow: var(--shadow-1);
     font-weight: 500;
     transform: translateY(-200%);
   }
@@ -162,12 +170,17 @@
 
   main {
     max-width: var(--content-max);
-    margin: 0 auto;
-    padding: var(--space-6) var(--space-8) var(--space-12);
+    padding: var(--space-6) var(--gutter) var(--space-16);
   }
 
   main:focus {
     outline: none;
+  }
+
+  @media (max-width: 639px) {
+    .offline {
+      padding: var(--space-2) var(--gutter);
+    }
   }
 
   .notices {
@@ -181,9 +194,9 @@
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-8);
-    background: var(--warning-bg);
+    background: var(--warning-soft);
     border-bottom: 1px solid var(--warning-border);
-    color: var(--warning-fg);
+    color: var(--warning);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
@@ -202,10 +215,10 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background: var(--bg-subtle);
+    background: var(--bg);
     color: var(--text);
     border: 0;
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--shadow-2);
     transform: translateX(-100%);
     transition: transform var(--duration-slow) var(--ease-out);
   }
@@ -221,7 +234,7 @@
   }
 
   .drawer::backdrop {
-    background: var(--overlay);
+    background: var(--scrim);
     transition: opacity var(--duration-base) var(--ease-standard);
   }
 

@@ -27,7 +27,7 @@
 </script>
 
 {#if !run.template_name && run.extensions === null}
-  <EmptyState icon="file" title={NOT_RECORDED} compact />
+  <EmptyState title={NOT_RECORDED} compact />
 {:else}
   <PanelState loading={template.loading} error={template.error} onretry={() => template.reload()} title="the template">
     <div class="stack">
@@ -66,7 +66,7 @@
   }
 
   .note {
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   ul {
@@ -88,7 +88,7 @@
   }
 
   .version {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
   }
 </style>

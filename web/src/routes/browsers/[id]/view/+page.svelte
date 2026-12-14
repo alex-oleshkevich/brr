@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refOf } from '$lib/events/data';
   import { page } from '$app/state';
   import { api, unwrap } from '$lib/api/client';
   import type { BrrEvent } from '$lib/api/events.svelte';
@@ -9,7 +10,7 @@
 
   const tabId = $derived(page.url.searchParams.get('tab') ?? '');
   const forThisTab = (e: BrrEvent) =>
-    (e.data as { tab_id?: string } | null)?.tab_id === tabId || (e.subject.type === 'tab' && e.subject.id === tabId);
+    refOf(e, 'tab_id') === tabId || (e.subject.type === 'tab' && e.subject.id === tabId);
 
   const query = liveQuery(
     async () => (tabId ? await unwrap(api.GET('/v1/tabs/{tab_id}', { params: { path: { tab_id: tabId } } })) : undefined),
@@ -47,7 +48,7 @@
   .note {
     margin: 0;
     padding: var(--space-2) var(--space-3);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
     text-align: center;

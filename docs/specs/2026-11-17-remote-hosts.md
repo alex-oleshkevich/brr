@@ -31,7 +31,7 @@ tools, same network rules, same proxies and metering.
 | Launch spec, run dir, forwarder on run dir socket | `crates/brr-daemon/src/services/instances/mod.rs` (`prepare`/LaunchSpec), `services/proxies/mod.rs` (`for_launch`) |
 | Admission and free memory | `crates/brr-daemon/src/services/admission/mod.rs` (`admit`, `free_ram_mb` from `host::memory()`) |
 | Downloads written to the download dir, then turned into Artifacts | `crates/brr-daemon/src/services/downloads/mod.rs` |
-| Settings dialog sections | `web/src/lib/settings/sections.ts` |
+| Settings sections | `web/src/lib/settings/sections.ts`, `web/src/lib/settings/fields.ts` |
 
 ### 3.2 Remote facts
 

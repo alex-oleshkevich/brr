@@ -1,7 +1,5 @@
 import { redirect } from '@sveltejs/kit';
 
 export const load = ({ url }) => {
-  const params = new URLSearchParams(url.searchParams);
-  params.set('settings', 'agents');
-  redirect(308, `/?${params}`);
+  redirect(308, `/agents/connect${url.search}`);
 };

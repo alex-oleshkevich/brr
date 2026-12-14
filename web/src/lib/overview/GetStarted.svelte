@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { settingsHref } from '$lib/settings/sections';
+  import { attention } from '$lib/attention/attention.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Card from '$lib/ui/Card.svelte';
   import Icon from '$lib/ui/Icon.svelte';
@@ -21,23 +21,23 @@
     localStorage.setItem(AGENT_KEY, '1');
   });
 
-  const loaded = $derived(data.builds.data && data.profiles.data && data.firstRun.data !== undefined && data.clients.data);
+  const loaded = $derived(attention.builds?.data && attention.profiles?.data && data.firstRun.data !== undefined && data.clients.data);
   const steps = $derived([
     {
       label: 'Add a browser version',
-      done: data.builds.data?.some((b) => ['installed', 'registered'].includes(b.state)) ?? false,
+      done: attention.builds?.data?.some((b) => ['installed', 'registered'].includes(b.state)) ?? false,
       action: { label: 'Open versions', href: '/versions' },
     },
     {
       label: 'Create a profile',
-      done: data.profiles.data?.some((p) => !p.builtin) ?? false,
+      done: attention.profiles?.data?.some((p) => !p.builtin) ?? false,
       action: { label: 'Open profiles', href: '/profiles' },
     },
     { label: 'Launch your first browser', done: data.firstRun.data ?? false, action: { label: 'Launch', onclick: onlaunch } },
     {
       label: 'Connect an agent',
       done: agentSeen || data.hasAgent(),
-      action: { label: 'Connect', href: settingsHref('agents') },
+      action: { label: 'Connect', href: '/agents/connect' },
     },
   ]);
   const complete = $derived(steps.every((s) => s.done));
@@ -98,13 +98,13 @@
   }
 
   .done .mark {
-    background: var(--success-bg);
+    background: var(--success-soft);
     border-color: var(--success-border);
-    color: var(--success-fg);
+    color: var(--success);
   }
 
   .done .label {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     text-decoration: line-through;
   }
 </style>

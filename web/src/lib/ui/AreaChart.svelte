@@ -159,13 +159,13 @@
   }
 
   .axis {
-    fill: var(--text-tertiary);
+    fill: var(--text-muted);
     font-size: var(--text-xs-size);
     font-variant-numeric: tabular-nums;
   }
 
   .band {
-    fill-opacity: 0.25;
+    fill-opacity: var(--chart-fill-opacity);
   }
 
   .edge {
@@ -185,7 +185,7 @@
     margin-top: var(--space-3);
     padding: 0;
     list-style: none;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }

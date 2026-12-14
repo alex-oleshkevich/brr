@@ -139,7 +139,7 @@
 
   .chevron {
     display: inline-flex;
-    color: var(--text-tertiary);
+    color: var(--text-muted);
     transition: transform var(--duration-fast, 120ms) var(--ease-standard);
   }
 
@@ -152,7 +152,7 @@
   }
 
   .meta {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-weight: 400;
     font-size: var(--text-sm-size);
     font-variant-numeric: tabular-nums;
@@ -184,13 +184,13 @@
 
   .size,
   .more {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
   .total {
     flex: 1;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 </style>

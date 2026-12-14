@@ -29,7 +29,7 @@
 </script>
 
 {#if !run.settings}
-  <EmptyState icon="file" title={NOT_RECORDED} description="These are the settings the browser ran with." compact />
+  <EmptyState title={NOT_RECORDED} description="These are the settings the browser ran with." compact />
 {:else}
   <PanelState loading={current.loading} error={current.error} onretry={() => current.reload()} title="the profile">
     <div class="stack">

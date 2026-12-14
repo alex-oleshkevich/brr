@@ -44,10 +44,11 @@
       values: { chromium: b.chromium, camoufox: b.camoufox, attached: b.attached },
     })),
   );
-  const idle = $derived(points.every((p) => Object.values(p.values).every((v) => v === 0)));
+  // A series with no data would only add a legend entry for nothing.
+  const series = $derived(SERIES.filter((s) => points.some((p) => p.values[s.key as keyof typeof p.values] > 0)));
 </script>
 
-<Card title="Browser usage" description="Browsers running over time">
+<Card title="Browser usage">
   {#snippet actions()}
     <SegmentedControl label="Time range" options={OPTIONS} bind:value={range} />
   {/snippet}
@@ -57,9 +58,9 @@
     </EmptyState>
   {:else if history.loading}
     <Skeleton height="200px" radius="var(--radius-md)" />
-  {:else if idle}
+  {:else if series.length === 0}
     <EmptyState compact title="No browsers ran in this period." />
   {:else}
-    <AreaChart label="Browsers running over time" series={SERIES} data={points} format={(n) => (Number.isInteger(n) ? String(n) : n.toFixed(1))} />
+    <AreaChart label="Browsers running over time" {series} data={points} format={(n) => (Number.isInteger(n) ? String(n) : n.toFixed(1))} />
   {/if}
 </Card>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dataOf } from '$lib/events/data';
   import type { BrrEvent } from '$lib/api/events.svelte';
   import { ApiError } from '$lib/api/client';
   import { clock } from '$lib/clock.svelte';
@@ -18,14 +19,14 @@
   }: { events: BrrEvent[] | undefined; loading: boolean; error: ApiError | null; onretry: () => void } = $props();
 
   function tone(e: BrrEvent): Tone {
-    const data = e.data as { to?: string } | null;
-    if (e.kind === 'instance.state_changed' && data?.to) return stateTone('instance', data.to);
+    const to = dataOf(e, 'instance.state_changed')?.to;
+    if (to) return stateTone('instance', to);
     if (/crashed|failed/.test(e.kind)) return 'danger';
     if (/awaiting|warning/.test(e.kind)) return 'warning';
     return 'neutral';
   }
 
-  const solid = (t: Tone) => (t === 'accent' ? 'var(--accent)' : `var(--${t}-solid)`);
+  const solid = (t: Tone) => (t === 'accent' ? 'var(--brand)' : t === 'neutral' ? 'var(--text-faint)' : `var(--${t})`);
 </script>
 
 {#if loading}
@@ -39,7 +40,7 @@
     {#snippet action()}<Button onclick={onretry}>Retry</Button>{/snippet}
   </EmptyState>
 {:else if !events || events.length === 0}
-  <EmptyState icon="activity" title="No activity yet" />
+  <EmptyState title="No activity yet" />
 {:else}
   <!-- The list scrolls, so keyboard users need to reach it. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -89,13 +90,13 @@
 
   .kind,
   .time {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
 
   .time {
-    color: var(--text-tertiary);
+    color: var(--text-muted);
     white-space: nowrap;
   }
 </style>

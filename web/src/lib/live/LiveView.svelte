@@ -378,7 +378,7 @@
     aspect-ratio: var(--aspect);
     margin-inline: auto;
     overflow: hidden;
-    background: var(--bg-subtle);
+    background: var(--surface-sunken);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     /* The frame is a picture of someone else's page: no selection, no drag, no touch scrolling. */
@@ -393,7 +393,7 @@
   }
 
   .frame:focus-within {
-    outline: 2px solid var(--focus-ring);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 
@@ -430,13 +430,13 @@
   }
 
   .hint {
-    color: var(--text-tertiary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
 
   .notice {
-    color: var(--warning-fg);
+    color: var(--warning);
   }
 
   /* Always mounted, so a screen reader announces text that arrives later. */

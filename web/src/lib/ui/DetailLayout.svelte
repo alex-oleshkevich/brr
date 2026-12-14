@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import Icon from './Icon.svelte';
+  import Breadcrumb from './Breadcrumb.svelte';
   import Tabs from './Tabs.svelte';
 
   let {
@@ -50,9 +50,7 @@
 
 <div class="detail">
   <header>
-    {#if back}
-      <a class="back" href={back.href}><span class="flip" aria-hidden="true"><Icon name="chevron-right" /></span>{back.label}</a>
-    {/if}
+    {#if back}<Breadcrumb trail={[back]} current={title} />{/if}
     <div class="head">
       <div class="text">
         <h1>{title}</h1>
@@ -93,47 +91,35 @@
     gap: var(--space-2);
   }
 
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    width: fit-content;
-    color: var(--text-secondary);
-    font-size: var(--text-sm-size);
-    line-height: var(--text-sm-line);
-    text-decoration: none;
-  }
-
-  .back:hover {
-    color: var(--text);
-  }
-
-  .flip {
-    display: inline-flex;
-    transform: rotate(180deg);
-  }
-
   .head {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
-    gap: var(--space-4);
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .text {
+    min-width: 0;
   }
 
   h1 {
     font-size: var(--text-xl-size);
     line-height: var(--text-xl-line);
-    letter-spacing: -0.005em;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
   }
 
   p {
     margin-top: var(--space-1);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .actions {
     display: flex;
+    flex-wrap: wrap;
     flex-shrink: 0;
+    max-width: 100%;
     gap: var(--space-2);
   }
 

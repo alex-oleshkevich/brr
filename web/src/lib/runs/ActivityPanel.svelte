@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { refOf } from '$lib/events/data';
   import PagedFooter from '$lib/ui/PagedFooter.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { api, unwrap } from '$lib/api/client';
   import { events, type BrrEvent } from '$lib/api/events.svelte';
+  import { allProfiles } from '$lib/api/lists';
   import { liveQuery } from '$lib/api/live.svelte';
   import { pagedQuery } from '$lib/api/paged.svelte';
   import { clock } from '$lib/clock.svelte';
@@ -15,6 +17,7 @@
   import Button from '$lib/ui/Button.svelte';
   import Checkbox from '$lib/ui/Checkbox.svelte';
   import CodeBlock from '$lib/ui/CodeBlock.svelte';
+  import OrderLabel from '$lib/ui/OrderLabel.svelte';
   import Select from '$lib/ui/Select.svelte';
   import Table from '$lib/ui/Table.svelte';
   import { toast } from '$lib/ui/toast.svelte';
@@ -53,6 +56,7 @@
   // What the list is about, as "type:id": a browser or profile from the picker, or any subject clicked in the table.
   let focus = $state(initial.get('subject') ?? (initial.get('instance') ? `instance:${initial.get('instance')}` : ''));
   let time = $state(initial.get('time') ?? 'all');
+  let order = $state<'asc' | 'desc'>(initial.get('order') === 'asc' ? 'asc' : 'desc');
   // Every UI session creates and ends a client; those rows bury the rest, so they are hidden unless asked for.
   const CLIENT_NOISE = ['client.created', 'client.ended'];
   let showClients = $state(initial.get('clients') === '1');
@@ -61,7 +65,7 @@
   // A browser matches on every event that mentions it (tabs, leases); anything else matches on the event's own subject.
   const subject = $derived(focus && focusType !== 'instance' ? focus : '');
 
-  const profiles = liveQuery(async () => (await unwrap(api.GET('/v1/profiles'))).profiles, { kinds: ['profile.created', 'profile.updated', 'profile.deleted'] });
+  const profiles = liveQuery(allProfiles, { kinds: ['profile.created', 'profile.updated', 'profile.deleted'] });
 
   // A profile's activity includes its runs and their tabs, so one entry per profile covers what a per-run list did.
   const focusOptions = $derived.by(() => {
@@ -100,7 +104,14 @@
   }
 
   $effect(() => {
-    updateUrl({ category: category || null, subject: focus || null, instance: null, time: time === 'all' ? null : time, clients: showClients ? '1' : null });
+    updateUrl({
+      category: category || null,
+      subject: focus || null,
+      instance: null,
+      time: time === 'all' ? null : time,
+      clients: showClients ? '1' : null,
+      order: order === 'asc' ? 'asc' : null,
+    });
   });
 
   const kinds = $derived(
@@ -114,13 +125,13 @@
   // Fixed per filter change so every page and the export see the same window.
   const fromTs = $derived(time === 'all' ? undefined : Date.now() - TIMES[time]);
 
-  function query(extra: { limit: number; cursor?: string; to_ts?: number }) {
+  function query(extra: { limit: number; cursor?: string; from_ts?: number; to_ts?: number }) {
     return {
       kinds: kinds.length ? kinds.join(',') : undefined,
       subject: subject || undefined,
       instance_id: instance ?? undefined,
       from_ts: fromTs,
-      order: 'desc' as const,
+      order,
       ...extra,
     };
   }
@@ -128,7 +139,7 @@
   let profileRuns = new Set<string>();
 
   // A profile matches its own events plus those of its newest runs. The runs are separate queries, so the cursor is a timestamp
-  // (events newer than it are already shown) and the merged page is cut at `limit`.
+  // (events past it in the chosen order are already shown) and the merged page is cut at `limit`.
   async function fetchEvents(extra: { limit: number; cursor?: string }): Promise<{ events: BrrEvent[]; next: string | null }> {
     if (focusType !== 'profile') {
       const out = await unwrap(api.GET('/v1/events', { params: { query: query(extra) } }));
@@ -136,8 +147,9 @@
     }
 
     // Read every reactive input before the first await so the list refetches when one changes.
-    const to_ts = extra.cursor ? Number(extra.cursor) : undefined;
-    const base = { ...query({ limit: extra.limit, to_ts }), subject: undefined, instance_id: undefined };
+    const edge = extra.cursor ? Number(extra.cursor) : undefined;
+    const window = order === 'desc' ? { to_ts: edge } : { from_ts: edge ?? fromTs };
+    const base = { ...query({ limit: extra.limit, ...window }), subject: undefined, instance_id: undefined };
     const wanted = focus;
     const runs = (await unwrap(api.GET('/v1/instances', { params: { query: { profile: focusId, limit: PROFILE_RUNS } } }))).instances;
     profileRuns = new Set(runs.map((r) => r.id));
@@ -145,7 +157,7 @@
       unwrap(api.GET('/v1/events', { params: { query: { ...base, subject: wanted } } })),
       ...runs.map((r) => unwrap(api.GET('/v1/events', { params: { query: { ...base, instance_id: r.id } } }))),
     ]);
-    const merged = [...new Map(pages.flatMap((p) => p.events).map((e) => [e.seq, e])).values()].toSorted((a, b) => b.seq - a.seq);
+    const merged = [...new Map(pages.flatMap((p) => p.events).map((e) => [e.seq, e])).values()].toSorted((a, b) => (order === 'desc' ? b.seq - a.seq : a.seq - b.seq));
     const top = merged.slice(0, extra.limit);
     const more = merged.length > extra.limit || pages.some((p) => p.next_cursor);
 
@@ -168,18 +180,18 @@
     if (KINDS.find((k) => k.kind === e.kind)?.transient !== false) return false;
     if (kinds.length && !kinds.includes(e.kind)) return false;
     if (focusType === 'profile') {
-      const data = e.data as { instance_id?: string; profile_id?: string } | null;
-      const ofProfile = `${e.subject.type}:${e.subject.id}` === focus || data?.profile_id === focusId || (data?.instance_id && profileRuns.has(data.instance_id));
-      return Boolean(ofProfile);
+      const runId = refOf(e, 'instance_id');
+      return `${e.subject.type}:${e.subject.id}` === focus || refOf(e, 'profile_id') === focusId || (runId !== undefined && profileRuns.has(runId));
     }
     if (subject && `${e.subject.type}:${e.subject.id}` !== subject) return false;
-    if (instance && (e.data as { instance_id?: string } | null)?.instance_id !== instance) return false;
+    if (instance && refOf(e, 'instance_id') !== instance) return false;
     return true;
   }
 
   $effect(() => {
     return events.on('*', (e) => {
-      if (!matches(e) || list.items?.some((row) => row.seq === e.seq)) return;
+      // Oldest first, a new event belongs after the last page, not on top.
+      if (order === 'asc' || !matches(e) || list.items?.some((row) => row.seq === e.seq)) return;
       list.prepend(e);
       fresh = new Set(fresh).add(e.seq);
       setTimeout(() => {
@@ -252,7 +264,8 @@
     <div class="subject"><Select label="Profile" bind:value={focus} options={focusOptions} /></div>
     <div class="time"><Select label="Time" bind:value={time} options={timeOptions} /></div>
     <div class="clients"><Checkbox bind:checked={showClients} label="Show agent connections" /></div>
-    <div class="export"><Button icon="download" loading={exporting} onclick={exportJson}>Export JSON</Button></div>
+    <div class="export">
+      <OrderLabel {order} ontoggle={() => (order = order === 'desc' ? 'asc' : 'desc')} /><Button icon="download" loading={exporting} onclick={exportJson}>Export JSON</Button></div>
   </div>
 
   <Table
@@ -327,6 +340,9 @@
   }
 
   .export {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
     margin-left: auto;
   }
 
@@ -352,7 +368,7 @@
   }
 
   .subject-link:hover {
-    color: var(--accent);
+    color: var(--brand);
     text-decoration: underline;
   }
 
@@ -365,7 +381,7 @@
   }
 
   .kind-cell {
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   :global(tr.fresh) {
@@ -374,7 +390,7 @@
 
   @keyframes fresh {
     from {
-      background: var(--accent-subtle);
+      background: var(--brand-soft);
     }
     to {
       background: transparent;

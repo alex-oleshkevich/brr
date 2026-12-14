@@ -90,7 +90,7 @@
 
   .resolved {
     margin: 0;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .resolved strong {
@@ -99,6 +99,6 @@
   }
 
   .warning {
-    color: var(--warning-fg);
+    color: var(--warning);
   }
 </style>

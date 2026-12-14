@@ -248,6 +248,7 @@
 
   .head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
     min-width: 0;
@@ -267,7 +268,7 @@
   }
 
   .held {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     white-space: nowrap;
   }
@@ -278,10 +279,10 @@
     gap: var(--space-2);
     margin-bottom: var(--space-3);
     padding: var(--space-3) var(--space-4);
-    background: var(--warning-bg);
+    background: var(--warning-soft);
     border: 1px solid var(--warning-border);
     border-radius: var(--radius-md);
-    color: var(--warning-fg);
+    color: var(--warning);
   }
 
   .banner .left {
@@ -292,7 +293,7 @@
 
   .control-note {
     margin-top: var(--space-2);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ApiError } from '$lib/api/client';
+  import { byNumber, byText, matchesText, sortRows } from '$lib/list.svelte';
   import { knownStates, type StateKind, type Tone } from '$lib/state';
   import AreaChart from '$lib/ui/AreaChart.svelte';
   import Badge from '$lib/ui/Badge.svelte';
@@ -12,15 +13,22 @@
   import DetailLayout from '$lib/ui/DetailLayout.svelte';
   import Dialog from '$lib/ui/Dialog.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
+  import Field from '$lib/ui/Field.svelte';
+  import FilterBar from '$lib/ui/FilterBar.svelte';
+  import Icon, { iconNames } from '$lib/ui/Icon.svelte';
   import Input from '$lib/ui/Input.svelte';
   import KeyValue from '$lib/ui/KeyValue.svelte';
   import Menu from '$lib/ui/Menu.svelte';
+  import OrderLabel from '$lib/ui/OrderLabel.svelte';
   import PageHeader from '$lib/ui/PageHeader.svelte';
   import Progress from '$lib/ui/Progress.svelte';
+  import SaveBar from '$lib/ui/SaveBar.svelte';
+  import SecretField from '$lib/ui/SecretField.svelte';
   import SegmentedControl from '$lib/ui/SegmentedControl.svelte';
   import Select from '$lib/ui/Select.svelte';
+  import Sheet from '$lib/ui/Sheet.svelte';
   import Skeleton from '$lib/ui/Skeleton.svelte';
-  import StatCard from '$lib/ui/StatCard.svelte';
+  import Stat from '$lib/ui/Stat.svelte';
   import StateBadge from '$lib/ui/StateBadge.svelte';
   import StatusDot from '$lib/ui/StatusDot.svelte';
   import Switch from '$lib/ui/Switch.svelte';
@@ -64,6 +72,12 @@
   let detailTab = $state<string>();
 
   let dialogOpen = $state(false);
+  let sheetOpen = $state(false);
+  let sheetName = $state('');
+  let secret = $state('');
+  let saved = $state('work');
+  let edited = $state('work');
+  let pickedEngines = $state<string[]>(['chromium']);
   let name = $state('work');
   let notes = $state('');
   let engine = $state('chromium');
@@ -81,14 +95,28 @@
     { id: '01J9Z5', name: 'checkout-tests', state: 'crashed', memory: 0 },
   ];
   const columns = [
-    { key: 'name', label: 'Name' },
-    { key: 'state', label: 'State', width: '140px' },
-    { key: 'memory', label: 'Memory', width: '120px', align: 'right' as const },
+    { key: 'name', label: 'Name', sortable: true },
+    { key: 'state', label: 'State', width: '140px', sortable: true },
+    { key: 'memory', label: 'Memory', width: '120px', align: 'right' as const, sortable: true, descFirst: true, priority: 2 as const },
     { key: 'actions', label: 'Actions', width: '48px', srOnly: true },
   ];
+  const compares = { name: byText((r: Row) => r.name), state: byText((r: Row) => r.state), memory: byNumber((r: Row) => r.memory) };
+  const typeScale = [
+    { token: 'stat', use: 'Stat values, tabular' },
+    { token: 'health', use: 'The Overview health sentence' },
+    { token: 'xl', use: 'Page title' },
+    { token: 'lg', use: 'Section, card and dialog title' },
+    { token: 'read', use: 'Long reading text' },
+    { token: 'base', use: 'Body, forms, buttons (14 px)' },
+    { token: 'sm', use: 'Table cells, values, navigation' },
+    { token: 'xs', use: 'Pills, table head, meta (12 px)' },
+  ];
+  let sort = $state('name');
+  let filter = $state('');
   const failure = new ApiError(500, 'Internal', 'The daemon returned an unexpected response.', {});
 
-  const tableRows = $derived(tableTab === 'rows' ? data : tableTab === 'empty' ? [] : undefined);
+  const sortedRows = $derived(sortRows(data.filter((r) => matchesText(filter, r.name, r.state)), sort, compares));
+  const tableRows = $derived(tableTab === 'rows' ? sortedRows : tableTab === 'empty' ? [] : undefined);
   const tabItems = [
     { id: 'rows', label: 'Rows', count: data.length },
     { id: 'loading', label: 'Loading' },
@@ -136,6 +164,22 @@
     );
     confirmResult = ok ? 'Confirmed' : 'Cancelled';
   }
+
+  async function askTyped() {
+    const ok = await confirm({
+      title: 'Delete the login for github.com?',
+      description: 'The stored password is gone for good.',
+      confirmLabel: 'Delete login',
+      tone: 'danger',
+      typeToConfirm: 'delete',
+    });
+    confirmResult = ok ? 'Confirmed' : 'Cancelled';
+  }
+
+  function openSheet() {
+    sheetName = 'proxy.example.com';
+    sheetOpen = true;
+  }
 </script>
 
 <PageHeader
@@ -150,6 +194,43 @@
 </PageHeader>
 
 <div class="stack">
+  <Card title="Type" description="One family, a 14 px body and a 12 px floor. Mono for ids, paths and code.">
+    <div class="stack-sm">
+      {#each typeScale as step (step.token)}
+        <div class="type-row">
+          <span class="type-token">--text-{step.token}</span>
+          <span style:font-size="var(--text-{step.token}-size)" style:line-height="var(--text-{step.token}-line)" style:font-weight={['stat', 'xl', 'lg'].includes(step.token) ? 600 : step.token === 'health' ? 500 : 400}>{step.use}</span>
+        </div>
+      {/each}
+      <div class="type-row">
+        <span class="type-token">--font-mono</span>
+        <code>01J9Z3K2M4N5P6Q7R8S9T0V1W2 · ~/.local/share/brr</code>
+      </div>
+    </div>
+  </Card>
+
+  <Card title="Status colors" description="Counts and inventories stay neutral. Green only says a thing is healthy, amber that it nears a limit, red that it failed.">
+    <div class="stack-sm">
+      <div class="grid">
+        <Stat label="Browsers running" value="3 / 10" />
+        <Stat label="Proxies in use" value={null} />
+        <Stat label="Open tabs" value="46" sub="of 50 allowed" tone="warning" />
+        <Stat label="Failed launches" value="2" sub="last hour" tone="danger" />
+      </div>
+      <div class="row">
+        {#each tones as tone}<StatusDot {tone} label={tone} />{/each}
+      </div>
+    </div>
+  </Card>
+
+  <Card title="Icons" description="Lucide, 1.75 px stroke, 16 px in controls and navigation, 14 px in table cells. No icons on headings or empty states.">
+    <ul class="icons">
+      {#each iconNames as icon (icon)}
+        <li><Icon name={icon} /><span>{icon}</span></li>
+      {/each}
+    </ul>
+  </Card>
+
   <Card title="Buttons" description="Primary is used once per view. Danger only inside confirm dialogs.">
     <div class="stack-sm">
       {#each ['md', 'sm'] as const as size}
@@ -182,6 +263,15 @@
         <Switch label="Headless" bind:checked={headless} />
         <Switch label="Locked" checked disabled />
       </div>
+      <SecretField label="API key, new item" bind:value={secret} />
+      <SecretField label="API key, stored" bind:value={secret} stored={{ set: true, hint: '…4f2a' }} hint="Replace shows an empty input; the stored key is never sent back." />
+      <SecretField label="Password, not set" bind:value={secret} stored={{ set: false }} />
+      <Field label="Engines" hint="A group of controls under one label.">
+        <div class="stack-xs">
+          <Checkbox label="Chromium" bind:checked={() => pickedEngines.includes('chromium'), (on) => (pickedEngines = on ? [...pickedEngines, 'chromium'] : pickedEngines.filter((e) => e !== 'chromium'))} />
+          <Checkbox label="Camoufox" bind:checked={() => pickedEngines.includes('camoufox'), (on) => (pickedEngines = on ? [...pickedEngines, 'camoufox'] : pickedEngines.filter((e) => e !== 'camoufox'))} />
+        </div>
+      </Field>
       <SegmentedControl
         label="Density"
         bind:value={density}
@@ -198,9 +288,13 @@
     <h2 id="table-title">Table</h2>
     <Tabs items={tabItems} bind:value={tableTab} label="Table state" idPrefix="table" />
     <div role="tabpanel" id="table-panel-{tableTab}" aria-labelledby="table-tab-{tableTab}">
+      <FilterBar label="Filter rows" placeholder="Filter by name or state" bind:query={filter} filtered={filter !== ''} onclear={() => (filter = '')} shown={sortedRows.length} total={data.length} noun="profile">
+        <Select label="Engine" hideLabel value="" options={[{ value: '', label: 'Any engine' }, { value: 'chromium', label: 'Chromium' }]} />
+      </FilterBar>
       <Table
         caption="Profiles"
         {columns}
+        bind:sort
         rows={tableRows}
         key={(row: Row) => row.id}
         loading={tableTab === 'loading'}
@@ -215,6 +309,25 @@
           <td><Menu label="Actions for {item.name}" items={rowMenu} /></td>
         {/snippet}
       </Table>
+    </div>
+  </section>
+
+  <section class="stack-sm" aria-labelledby="narrow-table-title">
+    <h2 id="narrow-table-title">Table, narrow</h2>
+    <p class="note">Below 640 px of table width each row stacks into a card, the header turns into sort buttons and lower-priority columns give way first.</p>
+    <div class="narrow">
+      <Table caption="Profiles, narrow" {columns} bind:sort rows={sortedRows} key={(row: Row) => row.id} loading={false} error={null} onretry={() => {}} empty={{ title: 'No profiles' }}>
+        {#snippet row(item: Row)}
+          <td class="truncate" title={item.name}><a href="/design">{item.name}</a></td>
+          <td><StateBadge kind="instance" state={item.state} /></td>
+          <td class="num right">{item.memory} MB</td>
+          <td><Menu label="Actions for {item.name}, narrow" items={rowMenu} /></td>
+        {/snippet}
+      </Table>
+    </div>
+    <div class="row">
+      <OrderLabel />
+      <OrderLabel order="asc" ontoggle={() => {}} />
     </div>
   </section>
 
@@ -238,6 +351,8 @@
       <Button onclick={() => (dialogOpen = true)}>Open dialog</Button>
       <Button onclick={() => askConfirm('primary')}>Confirm</Button>
       <Button onclick={() => askConfirm('danger')}>Confirm danger</Button>
+      <Button onclick={askTyped}>Type to confirm</Button>
+      <Button onclick={openSheet}>Open sheet</Button>
       <Button onclick={() => toast.show({ tone: 'neutral', title: 'Profile saved', description: 'Changes apply on the next start.' })}>Neutral toast</Button>
       <Button onclick={() => toast.success('Copied')}>Success toast</Button>
       <Button onclick={() => toast.show({ tone: 'warning', title: 'Memory is low', description: 'New instances will queue.' })}>Warning toast</Button>
@@ -248,9 +363,14 @@
     </div>
   </Card>
 
+  <Card title="Save bar" description="Edit in place: the bar appears only while the form differs from what is saved. Ctrl+S or ⌘S saves.">
+    <Input label="Profile name" bind:value={edited} />
+    <SaveBar dirty={edited !== saved} onsave={() => ((saved = edited), toast.success('Profile saved'))} ondiscard={() => (edited = saved)} />
+  </Card>
+
   <div class="grid">
     <Card title="Empty states">
-      <EmptyState title="No instances" description="Start one from a profile to see it here." icon="plus" />
+      <EmptyState title="No instances" description="Start one from a profile to see it here." />
     </Card>
     <Card title="Danger">
       <EmptyState tone="danger" title="Couldn't load instances" description="The daemon returned an unexpected response.">
@@ -296,12 +416,13 @@
     </Card>
   </div>
 
-  <Card title="Stat cards" description="Tone colors the value only. The whole card is a link when href is set.">
+  <Card title="Stats" description="No card, no icon. Neutral until a threshold; the whole stat is a link when href is set.">
     <div class="grid">
-      <StatCard label="Running instances" value="3" sub="of 12 profiles" />
-      <StatCard label="Captchas solved" value="128" sub="Today" tone="success" />
-      <StatCard label="Failed launches" value="4" sub="Last hour" tone="warning" />
-      <StatCard label="Daemon errors" value="1" sub="Since restart" tone="danger" href="/design" />
+      <Stat label="Running browsers" value="3" sub="of 12 profiles" />
+      <Stat label="Captchas solved" value="128" sub="Today" />
+      <Stat label="Failed launches" value="4" sub="Last hour" tone="warning" />
+      <Stat label="Daemon errors" value="1" sub="Since restart" tone="danger" href="/design" />
+      <Stat label="Loading" value={null} loading />
     </div>
   </Card>
 
@@ -343,6 +464,19 @@
   </DetailLayout>
 </div>
 
+<Sheet
+  bind:open={sheetOpen}
+  title="Edit proxy"
+  dirty={sheetName !== 'proxy.example.com'}
+  submit={{ label: 'Save proxy', form: 'design-sheet' }}
+  remove={{ label: 'Delete proxy', onclick: () => ((sheetOpen = false), toast.success('Proxy deleted')) }}
+>
+  <form id="design-sheet" class="stack-sm" onsubmit={(e) => (e.preventDefault(), (sheetOpen = false), toast.success('Proxy saved'))}>
+    <Input label="Host" bind:value={sheetName} />
+    <SecretField label="Password (optional)" bind:value={secret} stored={{ set: true, hint: '…a9' }} />
+  </form>
+</Sheet>
+
 <Dialog bind:open={dialogOpen} title="Rename profile" description="The name is shown across the dashboard.">
   <Input label="Name" bind:value={name} />
   {#snippet footer()}
@@ -364,6 +498,12 @@
     gap: var(--space-4);
   }
 
+  .stack-xs {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
   .row {
     display: flex;
     flex-wrap: wrap;
@@ -378,16 +518,58 @@
   }
 
   h2 {
-    font-size: var(--text-md-size);
-    line-height: var(--text-md-line);
+    font-size: var(--text-lg-size);
+    line-height: var(--text-lg-line);
+  }
+
+  .type-row {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-4);
+  }
+
+  .type-token {
+    color: var(--text-muted);
+    font: var(--text-sm-size) / var(--text-sm-line) var(--font-mono);
+  }
+
+  .icons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .icons li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 32px;
+    color: var(--text-muted);
+    font-size: var(--text-sm-size);
+  }
+
+  .icons :global(.icon) {
+    color: var(--text);
+  }
+
+  .narrow {
+    max-width: 380px;
+  }
+
+  .note {
+    color: var(--text-muted);
   }
 
   .kind {
     width: 72px;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .result {
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 </style>

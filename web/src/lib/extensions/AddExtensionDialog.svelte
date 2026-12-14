@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, unwrap } from '$lib/api/client';
+  import { allExtensions } from '$lib/api/lists';
   import Dialog from '$lib/ui/Dialog.svelte';
   import Input from '$lib/ui/Input.svelte';
   import SegmentedControl from '$lib/ui/SegmentedControl.svelte';
@@ -80,7 +81,7 @@
 
     adding = true;
     try {
-      const known = new Set((await unwrap(api.GET('/v1/extensions'))).extensions.map((e) => e.id));
+      const known = new Set((await allExtensions()).map((e) => e.id));
       const ext = await unwrap(api.POST('/v1/extensions', { body }));
       open = false;
       onadded?.();
@@ -146,7 +147,7 @@
     margin-right: var(--space-3);
     padding: var(--space-1) var(--space-3);
     background: var(--surface);
-    border: 1px solid var(--border-control);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-md);
     font: inherit;
     cursor: pointer;

@@ -7,16 +7,16 @@ const PROXY_USER = 'e2e-user';
 const IN_USE_PROFILE = 'e2e-proxy-user';
 const SITE_HOST = 'e2e-login.example.com';
 
-const dialog = (page: Page) => page.locator('dialog[open]').filter({ has: page.getByRole('navigation', { name: 'Settings sections' }) });
+const dialog = (page: Page) => page.locator('main');
 const saveBar = (page: Page) => dialog(page).getByRole('region', { name: 'Unsaved changes' });
 
 test.describe.configure({ mode: 'serial' });
 
 test('proxies: pasting a proxy URL into Host fills every field', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=proxies');
+  await page.goto('/proxies');
   await ready(page);
 
-  await dialog(page).getByRole('button', { name: 'Add proxy' }).first().click();
+  await page.getByRole('button', { name: 'Add proxy' }).first().click();
   const add = page.getByRole('dialog', { name: 'Add proxy' });
   await add.getByLabel('Host').fill(`socks5://${PROXY_USER}:secret@${PROXY_HOST}:${PROXY_PORT}`);
 
@@ -27,7 +27,7 @@ test('proxies: pasting a proxy URL into Host fills every field', async ({ page, 
 
   await add.getByRole('button', { name: 'Add proxy' }).click();
   await expect(page.getByText('Proxy added')).toBeVisible();
-  await expect(dialog(page).getByRole('row', { name: new RegExp(`${PROXY_HOST}:${PROXY_PORT}`) })).toBeVisible();
+  await expect(page.getByRole('row', { name: new RegExp(`${PROXY_HOST}:${PROXY_PORT}`) })).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
 
@@ -41,12 +41,12 @@ test('proxies: a visible Check now button reports the cause, and a used proxy is
   });
   expect(patched.ok(), await patched.text()).toBe(true);
 
-  await page.goto('/?settings=proxies');
+  await page.goto('/proxies');
   await ready(page);
-  const row = dialog(page).getByRole('row', { name: new RegExp(`${PROXY_HOST}:${PROXY_PORT}`) });
+  const row = page.getByRole('row', { name: new RegExp(`${PROXY_HOST}:${PROXY_PORT}`) });
   await row.getByRole('button', { name: 'Check now' }).click();
   await expect(row.getByText('Unhealthy')).toBeVisible();
-  await expect(row.getByText(/checked/)).toBeVisible();
+  await expect(row.getByText(/could not connect/)).toBeVisible();
 
   await row.getByRole('button', { name: /Actions for/ }).click();
   await page.getByRole('menuitem', { name: 'Delete…' }).click();
@@ -83,7 +83,7 @@ test('logins: a bare host is accepted with a hint', async ({ page, pageErrors })
 });
 
 test('captcha: with no key the section says it is off and the policy is locked', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=captcha');
+  await page.goto('/settings/captcha');
   await ready(page);
 
   await expect(page.getByTestId('captcha-status')).toContainText('Off — add a 2captcha key to turn it on');
@@ -93,16 +93,17 @@ test('captcha: with no key the section says it is off and the policy is locked',
 });
 
 test('captcha: saving a key flips the status at once', async ({ page, request, pageErrors }) => {
-  await page.goto('/?settings=captcha');
+  await page.goto('/settings/captcha');
   await ready(page);
 
+  await dialog(page).getByRole('button', { name: 'Add', exact: true }).click();
   await dialog(page).getByLabel('API key').fill('e2e-key-1234');
   await saveBar(page).getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Settings saved')).toBeVisible();
   await expect(page.getByTestId('captcha-status')).toContainText('On ·');
   await expect(dialog(page).getByLabel('Default policy')).toBeEnabled();
 
-  await dialog(page).getByRole('button', { name: 'Remove…' }).click();
+  await dialog(page).getByRole('button', { name: 'Remove key…' }).click();
   await page.getByRole('button', { name: 'Remove API key' }).click();
   await expect(page.getByText('API key removed')).toBeVisible();
   await expect(page.getByTestId('captcha-status')).toContainText('Off — add a 2captcha key');
@@ -111,21 +112,26 @@ test('captcha: saving a key flips the status at once', async ({ page, request, p
 });
 
 test('storage: the backup passphrase never shows characters and a local backend has no connection test', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=storage');
+  await page.goto('/settings/storage');
   await ready(page);
 
-  await expect(dialog(page).getByRole('button', { name: 'Clean now' })).toBeVisible();
+  await expect(dialog(page).getByRole('link', { name: 'Open Storage' })).toHaveAttribute('href', '/storage');
   await expect(dialog(page).getByRole('button', { name: 'Test connection' })).toHaveCount(0);
   await expect(dialog(page).getByText(/ends in/)).toHaveCount(0);
-  await expect(dialog(page).locator('#backup-passphrase')).toHaveAttribute('type', 'password');
+  await dialog(page).getByRole('group', { name: 'Backup passphrase' }).getByRole('button', { name: 'Add' }).click();
+  await expect(dialog(page).getByLabel('Backup passphrase', { exact: true })).toHaveAttribute('type', 'password');
 
-  await dialog(page).getByRole('tab', { name: /Backups/ }).click();
-  await expect(dialog(page).getByRole('heading', { name: 'No backups yet', exact: true })).toBeVisible();
+  await dialog(page).getByLabel('Backup passphrase', { exact: true }).fill('one passphrase');
+  await dialog(page).getByLabel('Type it again').fill('another');
+  await expect(dialog(page).getByText('The two entries do not match.')).toBeVisible();
+  await expect(saveBar(page).getByRole('button', { name: 'Save' })).toBeDisabled();
+  await saveBar(page).getByRole('button', { name: 'Discard' }).click();
+
   expect(pageErrors).toEqual([]);
 });
 
-test('capacity: the mode is a choice, and its memory thresholds live in Idle & resources', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=capacity');
+test('capacity: the mode is a choice, and its memory thresholds live in Memory & CPU', async ({ page, pageErrors }) => {
+  await page.goto('/settings/capacity');
   await ready(page);
 
   await dialog(page).getByRole('radio', { name: 'Fixed limits' }).click();
@@ -137,13 +143,13 @@ test('capacity: the mode is a choice, and its memory thresholds live in Idle & r
   await expect(saveBar(page)).toBeVisible();
   await saveBar(page).getByRole('button', { name: 'Discard' }).click();
 
-  await dialog(page).getByRole('button', { name: 'Idle & resources', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Memory & CPU', exact: true }).click();
   await expect(dialog(page).getByLabel('Keep this much memory free (MB)')).toBeAttached();
   expect(pageErrors).toEqual([]);
 });
 
 test('settings: edit a value and save it', async ({ page, request, pageErrors }) => {
-  await page.goto('/?settings=resources');
+  await page.goto('/settings/lifecycle');
   await ready(page);
 
   const field = dialog(page).getByLabel('Close an idle tab after (min)');

@@ -3,169 +3,256 @@ import { expect, ready, test } from './fixtures';
 
 const SECTIONS = [
   { id: 'general', label: 'General' },
-  { id: 'proxies', label: 'Proxies' },
-  { id: 'captcha', label: 'Captcha' },
-  { id: 'resources', label: 'Idle & resources' },
-  { id: 'logins', label: 'Logins' },
-  { id: 'sandbox', label: 'Sandbox' },
-  { id: 'hosts', label: 'Hosts' },
   { id: 'capacity', label: 'Capacity' },
-  { id: 'storage', label: 'Storage' },
-  { id: 'agents', label: 'Agents' },
-  { id: 'web', label: 'Web' },
-  { id: 'updates', label: 'Updates' },
+  { id: 'resources', label: 'Memory & CPU' },
+  { id: 'lifecycle', label: 'Lifecycle & idle' },
+  { id: 'sandbox', label: 'Sandbox' },
+  { id: 'network', label: 'Proxies & blocking' },
+  { id: 'captcha', label: 'Captcha' },
+  { id: 'logins', label: 'Logins' },
+  { id: 'agents', label: 'Agents & MCP' },
+  { id: 'web', label: 'Web tools' },
+  { id: 'storage', label: 'Storage & data' },
+  { id: 'updates', label: 'Updates & sources' },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]['id'];
 
 const DISCARD_TITLE = 'Discard unsaved changes?';
 const IDLE_TAB_LABEL = 'Close an idle tab after (min)';
-const RESTART_HINT = 'Takes effect after the daemon restarts';
+const IDLE_TAB_KEY = 'idle.tab_min';
+const RESTART_BADGE = 'Restart required';
+const RESTART_NOTICE = 'Restart the daemon to apply';
+const EXTENSION_ID = 'abcdefghijklmnopabcdefghijklmnop';
+const PHONE = { width: 390, height: 844 };
 const COVERAGE_TIMEOUT_MS = 180_000;
 
-const settingsDialog = (page: Page) => page.locator('dialog[open]').filter({ has: page.getByRole('navigation', { name: 'Settings sections' }) });
-const sectionNav = (page: Page) => settingsDialog(page).getByRole('navigation', { name: 'Settings sections' });
+const main = (page: Page) => page.locator('main');
+const tree = (page: Page) => page.getByRole('navigation', { name: 'Settings sections' });
+const saveBar = (page: Page) => main(page).getByRole('region', { name: 'Unsaved changes' });
 const discardDialog = (page: Page) => page.getByRole('dialog', { name: DISCARD_TITLE });
-const params = (page: Page) => new URL(page.url()).searchParams;
+const path = (page: Page) => new URL(page.url()).pathname;
+
+async function noOverflow(page: Page) {
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+  expect(scrollWidth, 'horizontal scroll').toBeLessThanOrEqual(clientWidth);
+}
 
 test.describe.configure({ mode: 'serial' });
 
-test('the sidebar Settings button opens the dialog over the current page', async ({ page, pageErrors }) => {
+test('the sidebar Settings link opens the Settings page with every section in its tree', async ({ page, pageErrors }) => {
   await page.goto('/profiles');
   await ready(page);
-  await expect(settingsDialog(page)).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings', exact: true }).click();
 
-  await expect(settingsDialog(page)).toBeVisible();
-  await expect(page.getByRole('dialog', { name: 'General' })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/profiles');
-  expect(params(page).get('settings')).toBe('general');
-  for (const { label } of SECTIONS) await expect(sectionNav(page).getByRole('button', { name: label, exact: true })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.pathname === '/settings');
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page');
+  for (const { label } of SECTIONS) await expect(tree(page).getByRole('link', { name: label, exact: true })).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
 
-test('?settings= follows the section and is removed when the dialog closes', async ({ page, pageErrors }) => {
-  await page.goto('/history?tab=files&settings=general');
+test('every section is a page of its own and the tree marks it', async ({ page, pageErrors }) => {
+  await page.goto('/settings');
   await ready(page);
-  await expect(settingsDialog(page)).toBeVisible();
 
   for (const { id, label } of SECTIONS) {
-    await sectionNav(page).getByRole('button', { name: label, exact: true }).click();
-    await expect.poll(() => params(page).get('settings')).toBe(id);
-    await expect(sectionNav(page).getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-current', 'page');
-    await expect(settingsDialog(page).getByRole('heading', { level: 2, name: label, exact: true })).toBeVisible();
+    await tree(page).getByRole('link', { name: label, exact: true }).click();
+    await expect.poll(() => path(page)).toBe(`/settings/${id}`);
+    await expect(main(page).getByRole('heading', { level: 1, name: label, exact: true })).toBeVisible();
+    await expect(tree(page).getByRole('link', { name: label, exact: true })).toHaveAttribute('aria-current', 'page');
+  }
+  expect(pageErrors).toEqual([]);
+});
+
+test('an unknown section is not found', async ({ page, pageErrors }) => {
+  await page.goto('/settings/nope');
+
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test('search finds a setting by label, key or description and jumps to it', async ({ page, pageErrors }) => {
+  await page.goto('/settings');
+  await ready(page);
+  const search = page.getByRole('searchbox', { name: 'Search settings' });
+  const results = main(page).getByRole('list', { name: 'Matching settings' });
+
+  for (const query of ['close an idle tab', IDLE_TAB_KEY, 'nobody has used']) {
+    await search.fill(query);
+    await expect(results.getByRole('link', { name: new RegExp(`^${IDLE_TAB_LABEL.replace(/[()]/g, '\\$&')}`) })).toHaveAttribute('href', `/settings/lifecycle?focus=${IDLE_TAB_KEY}`);
   }
 
-  await settingsDialog(page).getByRole('button', { name: 'Close settings' }).click();
-  await expect(settingsDialog(page)).toHaveCount(0);
-  expect(params(page).has('settings')).toBe(false);
-  expect(new URL(page.url()).pathname).toBe('/history');
-  expect(params(page).get('tab')).toBe('files');
+  await search.fill('no setting is called this');
+  await expect(main(page).getByRole('heading', { name: 'No settings match' })).toBeVisible();
 
-  await page.goto('/?settings=storage');
-  await expect(page.getByRole('dialog', { name: 'Storage' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(settingsDialog(page)).toHaveCount(0);
-  expect(params(page).has('settings')).toBe(false);
+  await search.fill(IDLE_TAB_KEY);
+  await search.press('Enter');
+  await expect(page).toHaveURL(`/settings/lifecycle?focus=${IDLE_TAB_KEY}`);
+  await expect(main(page).getByLabel(IDLE_TAB_LABEL)).toBeFocused();
   expect(pageErrors).toEqual([]);
 });
 
-test('an unknown section id opens nothing', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=nope');
+test('a deep link to an Advanced field opens the group and focuses the field', async ({ page, pageErrors }) => {
+  await page.goto('/settings/lifecycle?focus=tab.console_buffer');
   await ready(page);
 
-  await expect(settingsDialog(page)).toHaveCount(0);
+  const field = main(page).getByLabel('Console messages kept per tab');
+  await expect(field).toBeVisible();
+  await expect(field).toBeFocused();
   expect(pageErrors).toEqual([]);
 });
 
-test('unsaved edits: switching sections and closing both ask first', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=resources');
+test('unsaved edits: the tree, Back and the sidebar ask first', async ({ page, pageErrors }) => {
+  await page.goto('/settings/capacity');
   await ready(page);
-  const dialog = settingsDialog(page);
-  const field = dialog.getByLabel(IDLE_TAB_LABEL);
+  await tree(page).getByRole('link', { name: 'Lifecycle & idle', exact: true }).click();
+  await expect.poll(() => path(page)).toBe('/settings/lifecycle');
+
+  const field = main(page).getByLabel(IDLE_TAB_LABEL);
   const original = await field.inputValue();
   const edited = String(Number(original) + 1);
-
   await field.fill(edited);
-  await expect(dialog.getByRole('region', { name: 'Unsaved changes' })).toBeVisible();
+  await expect(saveBar(page)).toBeVisible();
 
-  await sectionNav(page).getByRole('button', { name: 'Capacity', exact: true }).click();
-  await expect(discardDialog(page)).toBeVisible();
-  await expect(discardDialog(page)).toContainText('Idle & resources has unsaved changes');
+  await tree(page).getByRole('link', { name: 'Sandbox', exact: true }).click();
+  await expect(discardDialog(page)).toContainText('Lifecycle & idle has unsaved changes');
   await discardDialog(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(discardDialog(page)).toBeHidden();
-  expect(params(page).get('settings')).toBe('resources');
+  expect(path(page)).toBe('/settings/lifecycle');
   await expect(field).toHaveValue(edited);
 
-  await page.keyboard.press('Escape');
+  await page.goBack();
   await expect(discardDialog(page)).toBeVisible();
   await discardDialog(page).getByRole('button', { name: 'Cancel' }).click();
-  await expect(settingsDialog(page)).toBeVisible();
-  expect(params(page).get('settings')).toBe('resources');
+  expect(path(page)).toBe('/settings/lifecycle');
 
-  await sectionNav(page).getByRole('button', { name: 'Capacity', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Overview' }).click();
   await discardDialog(page).getByRole('button', { name: 'Discard' }).click();
-  await expect.poll(() => params(page).get('settings')).toBe('capacity');
+  await expect.poll(() => path(page)).toBe('/');
 
-  await sectionNav(page).getByRole('button', { name: 'Idle & resources', exact: true }).click();
-  await expect(settingsDialog(page).getByLabel(IDLE_TAB_LABEL)).toHaveValue(original);
-  await expect(settingsDialog(page).getByRole('region', { name: 'Unsaved changes' })).toBeHidden();
-
-  await sectionNav(page).getByRole('button', { name: 'Capacity', exact: true }).click();
+  await page.goto('/settings/lifecycle');
+  await ready(page);
+  await expect(main(page).getByLabel(IDLE_TAB_LABEL)).toHaveValue(original);
+  await expect(saveBar(page)).toBeHidden();
+  await tree(page).getByRole('link', { name: 'Sandbox', exact: true }).click();
+  await expect.poll(() => path(page)).toBe('/settings/sandbox');
   await expect(discardDialog(page)).toHaveCount(0);
-  expect(params(page).get('settings')).toBe('capacity');
   expect(pageErrors).toEqual([]);
 });
 
-test('Esc closes only the stacked child dialog first', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=proxies');
+test('Ctrl+S saves, Discard puts the loaded value back', async ({ page, request, pageErrors }) => {
+  await page.goto('/settings/lifecycle');
   await ready(page);
-  await expect(settingsDialog(page)).toBeVisible();
+  const field = main(page).getByLabel(IDLE_TAB_LABEL);
+  const original = await field.inputValue();
 
-  await settingsDialog(page).getByRole('button', { name: 'Add proxy' }).first().click();
-  const child = page.getByRole('dialog', { name: 'Add proxy' });
-  await expect(child).toBeVisible();
+  await field.fill(String(Number(original) + 5));
+  await saveBar(page).getByRole('button', { name: 'Discard' }).click();
+  await expect(field).toHaveValue(original);
+  await expect(saveBar(page)).toBeHidden();
 
-  await page.keyboard.press('Escape');
-  await expect(child).toBeHidden();
-  await expect(settingsDialog(page)).toBeVisible();
-  expect(params(page).get('settings')).toBe('proxies');
+  const next = String(Number(original) + 1);
+  await field.fill(next);
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('Settings saved')).toBeVisible();
+  await expect(saveBar(page)).toBeHidden();
+  const { settings } = await (await request.get('/v1/settings')).json();
+  expect(String(settings.idle.tab_min)).toBe(next);
 
-  await page.keyboard.press('Escape');
-  await expect(settingsDialog(page)).toHaveCount(0);
-  expect(params(page).has('settings')).toBe(false);
+  await request.patch('/v1/settings', { data: { [IDLE_TAB_KEY]: Number(original) } });
   expect(pageErrors).toEqual([]);
 });
 
-test('General says which fields need a daemon restart', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=general');
+test('validation: an out-of-range value shows under the field and blocks Save', async ({ page, pageErrors }) => {
+  await page.goto('/settings/sandbox?focus=sandbox.memory_mb');
+  await ready(page);
+  const field = main(page).getByLabel('Memory limit per browser (MB)');
+
+  await field.fill('100');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(main(page).getByText('Must be at least 256.')).toBeVisible();
+  await expect(saveBar(page).getByRole('button', { name: 'Save' })).toBeDisabled();
+
+  await field.fill('');
+  await expect(main(page).getByText('Enter a number.')).toBeVisible();
+  await saveBar(page).getByRole('button', { name: 'Discard' }).click();
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  expect(pageErrors).toEqual([]);
+});
+
+test('a validation error from the daemon lands under its field', async ({ page, pageErrors }) => {
+  await page.route('**/v1/settings', (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 400, json: { code: 'InvalidArgument', message: 'idle.grace_s: must be at most 600', details: { field: 'idle.grace_s' } } })
+      : route.fallback(),
+  );
+  await page.goto('/settings/lifecycle');
+  await ready(page);
+  const field = main(page).getByLabel('Warning period before closing an idle browser (s)');
+
+  await field.fill('900');
+  await saveBar(page).getByRole('button', { name: 'Save' }).click();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(main(page).getByText(/at most 600/i)).toBeVisible();
+
+  await field.fill('30');
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  await saveBar(page).getByRole('button', { name: 'Discard' }).click();
+  expect(pageErrors).toEqual([]);
+});
+
+test('a field set by the environment is read-only and names its variable', async ({ page, pageErrors }) => {
+  await page.goto('/settings/general');
   await ready(page);
 
-  const dialog = settingsDialog(page);
-  await dialog.getByText('Advanced', { exact: true }).click();
-  await expect(dialog.getByLabel('Listen address')).toBeVisible();
-  await expect(dialog.getByText(RESTART_HINT, { exact: false }).first()).toBeVisible();
+  const bind = main(page).getByLabel('Listen address');
+  await expect(bind).toHaveAttribute('readonly', '');
+  await expect(main(page).getByText('Set by BRR_SERVER__BIND. Remove that environment variable to change it here.')).toBeVisible();
+  await expect(main(page).getByRole('note')).toContainText('BRR_SERVER__BIND');
   expect(pageErrors).toEqual([]);
 });
 
-test('Agents gives copyable config and a working test', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=agents');
+test('restart-required fields carry a badge, and a saved change asks for a restart until it is undone', async ({ page, request, pageErrors }) => {
+  await page.goto('/settings/general');
   await ready(page);
+  await expect(main(page).getByText(RESTART_BADGE)).toHaveCount(3);
 
-  const dialog = settingsDialog(page);
-  await expect(dialog.getByLabel('MCP server entry', { exact: true })).toHaveText('{"command":"brr","args":["mcp"]}');
-  await expect(dialog.getByLabel('HTTP MCP URL', { exact: true })).toHaveText(/\/mcp$/);
-  await expect(dialog.getByLabel('REST base URL', { exact: true })).toHaveText(/\/v1$/);
-  await expect(dialog.getByLabel('Client header name', { exact: true })).toHaveText('Brr-Client');
-  await expect(dialog.getByLabel('CDP URL', { exact: true })).toHaveText(/^ws:\/\/.+\/cdp$/);
+  await main(page).getByLabel('Companion extension ID').fill(EXTENSION_ID);
+  await saveBar(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Restart the daemon to apply: Companion extension ID.')).toBeVisible();
+  const notice = main(page).getByRole('status').filter({ hasText: RESTART_NOTICE });
+  await expect(notice).toContainText('Companion extension ID');
 
-  await dialog.getByRole('button', { name: 'Test', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'The REST API answered' })).toBeVisible();
+  await tree(page).getByRole('link', { name: 'Capacity', exact: true }).click();
+  await expect(notice).toBeVisible();
+
+  await request.patch('/v1/settings', { data: { 'server.extension_id': null } });
+  await expect(notice).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });
 
-test('MCP tools: a toolset that is off shows its tools unchecked and out of the count', async ({ page, pageErrors }) => {
+test.describe('at 390 px', () => {
+  test.use({ viewport: PHONE });
+
+  test('the section list becomes a picker and nothing scrolls sideways', async ({ page, pageErrors }) => {
+    await page.goto('/settings');
+    await ready(page);
+    await noOverflow(page);
+    await main(page).getByRole('link', { name: /^Capacity/ }).click();
+    await expect.poll(() => path(page)).toBe('/settings/capacity');
+    await ready(page);
+    await noOverflow(page);
+
+    await main(page).getByRole('combobox', { name: 'Section' }).selectOption('sandbox');
+    await expect.poll(() => path(page)).toBe('/settings/sandbox');
+    await expect(main(page).getByRole('heading', { level: 1, name: 'Sandbox' })).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
+});
+
+test('MCP tools page: a toolset that is off shows its tools unchecked and out of the count', async ({ page, pageErrors }) => {
   const tool = (name: string, toolset: string) => ({ name, op: name, summary: `${name} summary`, toolset, enabled: true, read_only: true });
   await page.route('**/v1/mcp/tools', (route) =>
     route.fulfill({ json: { tools: [tool('navigate', 'browser'), tool('screenshot', 'browser'), tool('build_available', 'builds'), tool('system_doctor', 'system')] } }),
@@ -177,34 +264,36 @@ test('MCP tools: a toolset that is off shows its tools unchecked and out of the 
     body.settings.mcp.disabled_tools = ['stale_tool'];
     return route.fulfill({ json: body });
   });
-  await page.goto('/?settings=agents');
+  await page.goto('/agents/tools');
   await ready(page);
 
-  const dialog = settingsDialog(page);
-  await expect(dialog.getByText('Agents see 3 of 4 tools.')).toBeVisible();
-  await expect(dialog.getByRole('checkbox', { name: 'build_available', exact: true })).not.toBeChecked();
-  await expect(dialog.getByRole('checkbox', { name: 'navigate', exact: true })).toBeChecked();
-  await expect(dialog.getByRole('button', { name: /^builds/ })).toContainText('0/1');
+  const main = page.locator('main');
+  await expect(main.getByText('Agents see 3 of 4 tools.')).toBeVisible();
+  await expect(main.getByRole('checkbox', { name: 'build_available', exact: true })).not.toBeChecked();
+  await expect(main.getByRole('checkbox', { name: 'navigate', exact: true })).toBeChecked();
+  await expect(main.getByRole('button', { name: /^builds/ })).toContainText('0/1');
 
-  await dialog.getByRole('checkbox', { name: 'Offer builds tools' }).check();
-  await expect(dialog.getByText('Agents see 4 of 4 tools.')).toBeVisible();
-  await expect(dialog.getByRole('checkbox', { name: 'build_available', exact: true })).toBeChecked();
+  await main.getByRole('checkbox', { name: 'Offer builds tools' }).check();
+  await expect(main.getByText('Agents see 4 of 4 tools.')).toBeVisible();
+  await expect(main.getByRole('checkbox', { name: 'build_available', exact: true })).toBeChecked();
 
-  await dialog.getByRole('checkbox', { name: 'Offer builds tools' }).uncheck();
-  await expect(dialog.getByText('Agents see 3 of 4 tools.')).toBeVisible();
+  await main.getByRole('checkbox', { name: 'Offer builds tools' }).uncheck();
+  await expect(main.getByText('Agents see 3 of 4 tools.')).toBeVisible();
 
-  await dialog.getByRole('checkbox', { name: 'screenshot', exact: true }).uncheck();
-  await expect(dialog.getByRole('button', { name: /^browser/ })).toContainText('1/2');
-  await expect(dialog.getByRole('checkbox', { name: 'Offer browser tools' })).toHaveJSProperty('indeterminate', true);
+  await main.getByRole('checkbox', { name: 'screenshot', exact: true }).uncheck();
+  await expect(main.getByRole('button', { name: /^browser/ })).toContainText('1/2');
+  await expect(main.getByRole('checkbox', { name: 'Offer browser tools' })).toHaveJSProperty('indeterminate', true);
 
-  await dialog.getByRole('checkbox', { name: 'build_available', exact: true }).check();
-  await expect(dialog.getByRole('button', { name: /^builds/ })).toContainText('1/1');
+  await main.getByRole('checkbox', { name: 'build_available', exact: true }).check();
+  await expect(main.getByRole('button', { name: /^builds/ })).toContainText('1/1');
   expect(pageErrors).toEqual([]);
 });
 
-type Home = { section: SectionId; backend?: 's3' | 'r2' };
+// A key edited on a page of its own (MCP tools) has that page as its home, not a Settings section.
+type Home = { section: SectionId | `/${string}`; backend?: 's3' | 'r2' };
 
-const home = (section: SectionId, backend?: Home['backend']): Home => ({ section, backend });
+const home = (section: Home['section'], backend?: Home['backend']): Home => ({ section, backend });
+const HOME_PAGES = ['/agents/tools'] as const;
 
 const HOMES: Record<string, Home> = {
   'ui.theme': home('general'),
@@ -214,8 +303,9 @@ const HOMES: Record<string, Home> = {
   'server.extension_id': home('general'),
   'vault.key_source': home('general'),
 
-  'proxy.health_interval_min': home('proxies'),
-  'proxy.check_url': home('proxies'),
+  'proxy.health_interval_min': home('network'),
+  'proxy.check_url': home('network'),
+  'content.adblock_lists': home('network'),
 
   'captcha.default_policy': home('captcha'),
   'captcha.daily_usd': home('captcha'),
@@ -223,22 +313,22 @@ const HOMES: Record<string, Home> = {
   'captcha.human_wait_s': home('captcha'),
   'captcha.provider_url': home('captcha'),
 
-  'idle.tab_min': home('resources'),
-  'idle.instance_min': home('resources'),
-  'idle.grace_s': home('resources'),
+  'idle.tab_min': home('lifecycle'),
+  'idle.instance_min': home('lifecycle'),
+  'idle.grace_s': home('lifecycle'),
   'adaptive.min_free_ram_mb': home('resources'),
   'adaptive.max_load_per_core': home('resources'),
   'adaptive.reserve_mb.chromium_headless': home('resources'),
   'adaptive.reserve_mb.chromium_display': home('resources'),
   'adaptive.reserve_mb.camoufox': home('resources'),
   'adaptive.pressure_check_s': home('resources'),
-  'instance.auto_restart': home('resources'),
-  'instance.start_timeout_s': home('resources'),
-  'instance.stop_timeout_s': home('resources'),
-  'tab.console_buffer': home('resources'),
-  'tab.network_buffer': home('resources'),
-  'login_check.interval_min': home('resources'),
+  'instance.auto_restart': home('lifecycle'),
+  'instance.start_timeout_s': home('lifecycle'),
+  'instance.stop_timeout_s': home('lifecycle'),
+  'tab.console_buffer': home('lifecycle'),
+  'tab.network_buffer': home('lifecycle'),
 
+  'login_check.interval_min': home('logins'),
   'bitwarden.server_url': home('logins'),
   'bitwarden.sync_interval_min': home('logins'),
 
@@ -277,15 +367,15 @@ const HOMES: Record<string, Home> = {
   'retention.events_days': home('storage'),
   'backup.keep': home('storage'),
   'artifacts.url_ttl_s': home('storage'),
-  'results.inline_max_mb': home('storage'),
 
-  'oneshot.profile': home('agents'),
-  'oneshot.pool_size': home('agents'),
-  'oneshot.linger_s': home('agents'),
+  'oneshot.profile': home('web'),
+  'oneshot.pool_size': home('web'),
+  'oneshot.linger_s': home('web'),
+  'results.inline_max_mb': home('web'),
   'client.mcp_http_idle_min': home('agents'),
   'client.rest_idle_min': home('agents'),
-  'mcp.default_toolsets': home('agents'),
-  'mcp.disabled_tools': home('agents'),
+  'mcp.default_toolsets': home('/agents/tools'),
+  'mcp.disabled_tools': home('/agents/tools'),
   'mcp.log_calls': home('agents'),
   'mcp.log_max_kb': home('agents'),
   'mcp.log_max_rows': home('agents'),
@@ -305,8 +395,8 @@ const HOMES: Record<string, Home> = {
   'search.limit': home('web'),
 
   'builds.check_at': home('updates'),
-  'content.adblock_lists': home('updates'),
   'builds.github_api': home('updates'),
+  'builds.chrome_repo': home('updates'),
   'builds.edge_repo': home('updates'),
   'extensions.cws_update_url': home('updates'),
   'extensions.amo_api': home('updates'),
@@ -334,10 +424,10 @@ test('every Settings field has exactly one home', async ({ page, request, pageEr
     'settings keys with no home in this test: add the field to a section, then map it here',
   ).toEqual([]);
 
-  const homes = new Map<string, SectionId[]>(keys.map((key) => [key, []]));
+  const homes = new Map<string, Home['section'][]>(keys.map((key) => [key, []]));
 
-  async function scan(id: SectionId, backend?: Home['backend']) {
-    const scope = settingsDialog(page);
+  async function scan(id: Home['section'], backend?: Home['backend']) {
+    const scope = main(page);
     for (const key of keys) {
       const home = HOMES[key];
       if (!home || (backend ? home.backend !== backend : home.backend !== undefined && id === 'storage')) continue;
@@ -349,17 +439,22 @@ test('every Settings field has exactly one home', async ({ page, request, pageEr
   }
 
   for (const { id } of SECTIONS) {
-    await page.goto(`/?settings=${id}`);
+    await page.goto(`/settings/${id}`);
     await ready(page);
-    await expect(settingsDialog(page)).toBeVisible();
     await scan(id);
 
     if (id === 'storage') {
       for (const [radio, backend] of [['S3-compatible', 's3'], ['Cloudflare R2', 'r2']] as const) {
-        await settingsDialog(page).getByRole('radio', { name: radio }).click();
+        await main(page).getByRole('radio', { name: radio }).click();
         await scan(id, backend);
       }
     }
+  }
+
+  for (const path of HOME_PAGES) {
+    await page.goto(path);
+    await ready(page);
+    await scan(path);
   }
 
   const misplaced = keys.filter((key) => {

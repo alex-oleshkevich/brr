@@ -5,21 +5,21 @@ const EXTRA = { key: 'ref', value: 'e2e' };
 type Landing = { path: string; params?: Record<string, string> };
 
 const target = (path: string, params: Record<string, string> = {}): Landing => ({ path, params });
-const settings = (section: string): Landing => target('/', { settings: section });
 
 const SIMPLE: [string, Landing][] = [
   ['/instances', target('/browsers')],
-  ['/events', target('/history', { tab: 'activity' })],
-  ['/files', target('/history', { tab: 'files' })],
+  ['/history', target('/runs')],
+  ['/history?tab=runs', target('/runs')],
+  ['/history?tab=activity', target('/events')],
+  ['/history?tab=agent-calls', target('/agent-calls')],
+  ['/history?tab=files', target('/files')],
   ['/builds', target('/versions')],
   ['/credentials', target('/logins')],
-  ['/connect', settings('agents')],
-  ['/settings', settings('general')],
-  ['/limits', settings('capacity')],
-  ['/proxies', settings('proxies')],
-  ['/captcha', settings('captcha')],
-  ['/storage', settings('storage')],
+  ['/connect', target('/agents/connect')],
+  ['/limits', target('/settings/capacity')],
 ];
+
+const withExtra = (from: string) => `${from}${from.includes('?') ? '&' : '?'}${EXTRA.key}=${EXTRA.value}`;
 
 function lands(landing: Landing, withExtra: boolean) {
   return (url: URL) => {
@@ -39,7 +39,7 @@ for (const [from, landing] of SIMPLE) {
   });
 
   test(`${from} keeps an extra query parameter`, async ({ page, pageErrors }) => {
-    await page.goto(`${from}?${EXTRA.key}=${EXTRA.value}`);
+    await page.goto(withExtra(from));
     await expect(page).toHaveURL(lands(landing, true));
     await ready(page);
     expect(pageErrors).toEqual([]);
@@ -55,7 +55,17 @@ test('/instances/:id lands on the running browser and keeps ?tab=', async ({ pag
   expect(pageErrors).toEqual([]);
 });
 
-test('/instances/:id of a finished run ends in History', async ({ page, pageErrors }) => {
+test('/history?tab=files keeps its filters on /files', async ({ page, pageErrors }) => {
+  const { instanceId } = seed();
+  await page.goto(`/history?tab=files&browser=${instanceId}`);
+
+  await expect(page).toHaveURL(lands(target('/files', { browser: instanceId }), false));
+  expect(new URL(page.url()).searchParams.has('tab')).toBe(false);
+  await ready(page);
+  expect(pageErrors).toEqual([]);
+});
+
+test('/instances/:id of a finished run ends in its run page', async ({ page, pageErrors }) => {
   const { runId } = seed();
   await page.goto(`/instances/${runId}`);
 
@@ -77,11 +87,11 @@ test('/browsers/:id of a finished run lands in History, and /history/:id of a ru
   expect(pageErrors).toEqual([]);
 });
 
-test('/events?instance= still filters the activity by that browser', async ({ page, pageErrors }) => {
+test('/history?tab=activity&instance= still filters the events by that browser', async ({ page, pageErrors }) => {
   const { instanceId } = seed();
-  await page.goto(`/events?instance=${instanceId}`);
+  await page.goto(`/history?tab=activity&instance=${instanceId}`);
 
-  await expect(page).toHaveURL(lands(target('/history', { tab: 'activity' }), false));
+  await expect(page).toHaveURL((url) => url.pathname === '/events');
   await ready(page);
   await expect(page).toHaveURL(new RegExp(`subject=instance%3A${instanceId}`));
   expect(pageErrors).toEqual([]);

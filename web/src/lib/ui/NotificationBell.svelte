@@ -1,35 +1,25 @@
 <script lang="ts">
   import { clock } from '$lib/clock.svelte';
   import { relative } from '$lib/format';
-  import { goto } from '$app/navigation';
-  import { toast } from './toast.svelte';
-  import { notificationHref, notificationTitle, notifications } from '$lib/notifications.svelte';
+  import { attention, severityOf } from '$lib/attention/attention.svelte';
   import Button from './Button.svelte';
   import EmptyState from './EmptyState.svelte';
-  import Icon from './Icon.svelte';
   import { placePopover } from './popover';
+
+  const SHOWN = 6;
 
   let anchor: HTMLSpanElement;
   let panel: HTMLDivElement;
   let expanded = $state(false);
   let wasOpen = false;
 
-  const label = $derived(notifications.unread > 0 ? `Notifications, ${notifications.unread} unread` : 'Notifications');
+  const unseen = $derived(attention.unseen);
+  const waiting = $derived(attention.alerts.some((a) => a.kind === 'human' && !attention.seen.has(a.key)));
+  const label = $derived(unseen > 0 ? `Notifications, ${unseen} unread` : 'Notifications');
 
   function show() {
     panel.showPopover();
     placePopover(anchor, panel, 'end');
-  }
-
-  async function follow(e: Parameters<typeof notificationHref>[0]) {
-    try {
-      const href = await notificationHref(e);
-      if (!href) return;
-      close();
-      await goto(href);
-    } catch (err) {
-      toast.apiError(err, "Couldn't open this notification");
-    }
   }
 
   function close() {
@@ -53,7 +43,7 @@
       wasOpen = false;
     }}
   />
-  {#if notifications.unread > 0}<span class="pill num" class:needs-you={notifications.needsYou} aria-hidden="true">{notifications.unread}</span>{/if}
+  {#if unseen > 0}<span class="pill num" class:needs-you={waiting} aria-hidden="true">{unseen}</span>{/if}
 </span>
 
 <div
@@ -68,35 +58,32 @@
 >
   <div class="head">
     <h2>Notifications</h2>
-    <Button variant="ghost" size="sm" onclick={() => notifications.markAllRead()}>
-      Mark all read
-    </Button>
+    {#if unseen > 0}<Button variant="ghost" size="sm" onclick={() => attention.markSeen()}>Mark all read</Button>{/if}
   </div>
 
-  {#if notifications.error && notifications.items.length === 0}
-    <EmptyState tone="danger" title="Couldn't load notifications" description={notifications.error.message}>
-      {#snippet action()}<Button onclick={() => notifications.load()}>Retry</Button>{/snippet}
+  {#if attention.error && attention.alerts.length === 0}
+    <EmptyState tone="danger" title="Couldn't load notifications" description={attention.error.message}>
+      {#snippet action()}<Button onclick={() => attention.reload()}>Retry</Button>{/snippet}
     </EmptyState>
-  {:else if notifications.items.length === 0}
-    <EmptyState compact title="You're all caught up" />
+  {:else if attention.alerts.length === 0}
+    <EmptyState compact title="You're all caught up." />
   {:else}
     <ul>
-      {#each notifications.items as item (item.seq)}
-        {@const meta = notificationTitle(item)}
-        {#snippet body()}
-          <span class="icon tone-{meta.tone}"><Icon name="alert" /></span>
-          <div class="text">
-            <p class="title">{meta.title}</p>
-            <p class="summary">{notifications.text(item)}</p>
-          </div>
-          <time class="time" datetime={new Date(item.ts).toISOString()}>{notifications.isResolved(item) ? 'Resolved' : relative(item.ts, clock.now)}</time>
-        {/snippet}
-        <li class:unread={notifications.isUnread(item)} class:resolved={notifications.isResolved(item)}>
-          <button type="button" class="entry" onclick={() => follow(item)}>{@render body()}</button>
+      {#each attention.alerts.slice(0, SHOWN) as alert (alert.key)}
+        <li class:unread={!attention.seen.has(alert.key)}>
+          <a class="entry" href={alert.action.href} onclick={() => panel.hidePopover()}>
+            <span class="dot tone-{severityOf(alert)}" aria-hidden="true"></span>
+            <span class="text">
+              <span class="title">{alert.title}</span>
+              <span class="summary">{alert.detail}</span>
+            </span>
+            {#if alert.at}<time class="time" datetime={new Date(alert.at).toISOString()}>{relative(alert.at, clock.now)}</time>{/if}
+          </a>
         </li>
       {/each}
     </ul>
   {/if}
+  <a class="foot" href="/inbox" onclick={() => panel.hidePopover()}>Open inbox{attention.alerts.length > SHOWN ? ` · ${attention.alerts.length - SHOWN} more` : ''}</a>
 </div>
 
 <style>
@@ -113,8 +100,8 @@
     height: 16px;
     padding: 0 var(--space-1);
     border-radius: var(--radius-full);
-    background: var(--accent);
-    color: var(--accent-fg);
+    background: var(--brand);
+    color: var(--brand-fg);
     font-size: var(--text-xs-size);
     line-height: 16px;
     font-weight: 500;
@@ -123,13 +110,8 @@
   }
 
   .pill.needs-you {
-    background: var(--warning-fg);
+    background: var(--warning);
     color: var(--bg);
-  }
-
-  .resolved .title,
-  .resolved .summary {
-    color: var(--text-tertiary);
   }
 
   .panel {
@@ -143,7 +125,7 @@
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-md);
+    box-shadow: var(--shadow-1);
     opacity: 0;
     transform: translateY(4px);
     transition:
@@ -172,8 +154,8 @@
   }
 
   h2 {
-    font-size: var(--text-md-size);
-    line-height: var(--text-md-line);
+    font-size: var(--text-lg-size);
+    line-height: var(--text-lg-line);
     letter-spacing: 0;
   }
 
@@ -191,21 +173,33 @@
 
   .entry {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: var(--space-3);
     width: 100%;
     padding: var(--space-3) var(--space-4);
-    background: none;
-    border: 0;
-    text-align: left;
+    color: var(--text);
+    transition: background-color var(--duration-fast) var(--ease-out);
   }
 
-  button.entry {
-    cursor: pointer;
+  .entry:hover {
+    background: var(--surface-hover);
   }
 
-  button.entry:hover {
-    background: var(--bg-muted);
+  .foot {
+    display: block;
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--border);
+    font-size: var(--text-sm-size);
+    line-height: var(--text-sm-line);
+    font-weight: 500;
+  }
+
+  .foot:hover {
+    background: var(--surface-hover);
+  }
+
+  .foot:focus-visible {
+    outline-offset: -2px;
   }
 
   li:last-child {
@@ -213,31 +207,31 @@
   }
 
   li.unread {
-    background: var(--bg-subtle);
+    background: var(--surface-sunken);
   }
 
   .entry:focus-visible {
     outline-offset: -2px;
   }
 
-  .icon {
-    display: flex;
-    margin-top: 2px;
+  .dot {
+    width: 8px;
+    height: 8px;
+    margin-top: 7px;
+    border-radius: var(--radius-full);
   }
 
   .tone-warning {
-    color: var(--warning-solid);
+    background: var(--warning);
   }
 
   .tone-danger {
-    color: var(--danger-solid);
-  }
-
-  .tone-neutral {
-    color: var(--neutral-solid);
+    background: var(--danger);
   }
 
   .text {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
   }
 
@@ -247,7 +241,7 @@
 
   .summary,
   .time {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
@@ -259,7 +253,7 @@
   }
 
   .time {
-    color: var(--text-tertiary);
+    color: var(--text-muted);
     white-space: nowrap;
   }
 </style>

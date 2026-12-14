@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { forgetSettings, getSettings } from '$lib/api/settings';
+  import { dataOf, refOf } from '$lib/events/data';
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { ApiError, api, unwrap } from '$lib/api/client';
@@ -78,12 +80,12 @@
     }
   }
 
-  const settings = liveQuery(() => unwrap(api.GET('/v1/settings')), { kinds: ['settings.changed'] });
+  const settings = liveQuery(() => getSettings(), { kinds: ['settings.changed'] });
   const hasPassphrase = $derived(settings.data?.secrets['backup.passphrase']?.set === true);
 
   const list = liveQuery(
     async () => (await unwrap(api.GET('/v1/profiles/{profile}/backups', { params: { path: { profile: profileId } } }))).backups,
-    { kinds: ['backup.completed'], match: (e) => (e.data as { profile_id?: string } | null)?.profile_id === profileId },
+    { kinds: ['backup.completed'], match: (e) => refOf(e, 'profile_id') === profileId },
   );
 
   // Passphrase dialog.
@@ -110,6 +112,8 @@
       await unwrap(api.PATCH('/v1/settings', { body: { 'backup.passphrase': pass1 } }));
       passOpen = false;
       toast.success('Backup passphrase set');
+      // A secret's change carries no settings.changed event.
+      forgetSettings();
       settings.reload();
     } catch (e) {
       passError = e instanceof ApiError ? e.message : "Couldn't set the passphrase.";
@@ -125,10 +129,9 @@
 
   $effect(() =>
     events.on(['backup.skipped', 'backup.failed'], (e) => {
-      const data = e.data as { profile_id?: string; error?: string } | null;
-      if (data?.profile_id !== profileId || backingUp) return;
+      if (refOf(e, 'profile_id') !== profileId || backingUp) return;
       if (e.kind === 'backup.skipped') toast.show({ tone: 'warning', title: 'Skipped: the profile is running' });
-      else toast.show({ tone: 'danger', title: 'Backup failed', description: data?.error });
+      else toast.show({ tone: 'danger', title: 'Backup failed', description: dataOf(e, 'backup.failed')?.error });
     }),
   );
 
@@ -370,14 +373,14 @@
     justify-content: space-between;
     gap: var(--space-4);
     padding: var(--space-4);
-    background: var(--warning-bg);
+    background: var(--warning-soft);
     border: 1px solid var(--warning-border);
     border-radius: var(--radius-lg);
   }
 
   .callout p {
     margin: 0;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .run {
@@ -391,7 +394,7 @@
     flex-direction: column;
     gap: var(--space-2);
     flex: 1;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
   }
 </style>

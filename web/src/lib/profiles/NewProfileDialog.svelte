@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { goto } from '$app/navigation';
   import { ApiError, api, unwrap } from '$lib/api/client';
+  import { allBuilds, allTemplates } from '$lib/api/lists';
   import type { components } from '$lib/api/schema';
   import { SOURCE_NAMES } from '$lib/builds/labels';
   import { resolveBuild } from '$lib/config/resolve';
@@ -66,11 +67,11 @@
     loading = true;
     loadError = null;
     void Promise.all([
-      unwrap(api.GET('/v1/templates')).then((out) => {
-        templates = out.templates;
-        if (!chosen) chosen = out.templates.find((t) => t.name === RECOMMENDED_TEMPLATE)?.id ?? '';
+      allTemplates().then((items) => {
+        templates = items;
+        if (!chosen) chosen = items.find((t) => t.name === RECOMMENDED_TEMPLATE)?.id ?? '';
       }),
-      unwrap(api.GET('/v1/builds')).then((out) => (builds = out.builds)),
+      allBuilds().then((items) => (builds = items)),
     ]).then(
       () => (loading = false),
       (e) => {
@@ -193,21 +194,21 @@
     justify-content: space-between;
     gap: var(--space-3);
     padding: var(--space-3);
-    background: var(--danger-bg);
+    background: var(--danger-soft);
     border: 1px solid var(--danger-border);
     border-radius: var(--radius-md);
-    color: var(--danger-fg);
+    color: var(--danger);
   }
 
   .step-from {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
     margin-bottom: var(--space-3);
   }
 
   .step-indicator {
-    color: var(--text-tertiary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
     margin-bottom: var(--space-3);
@@ -238,7 +239,7 @@
   }
 
   .option-warning {
-    color: var(--warning-fg);
+    color: var(--warning);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
@@ -246,10 +247,10 @@
   .engine-warning {
     margin-top: var(--space-4);
     padding: var(--space-3);
-    background: var(--warning-bg);
+    background: var(--warning-soft);
     border: 1px solid var(--warning-border, var(--border));
     border-radius: var(--radius-md);
-    color: var(--warning-fg);
+    color: var(--warning);
   }
 
   .install {
@@ -258,12 +259,12 @@
   }
 
   .option input {
-    accent-color: var(--accent);
+    accent-color: var(--brand);
   }
 
   .option.selected {
-    border-color: var(--accent);
-    background: var(--accent-subtle);
+    border-color: var(--brand);
+    background: var(--brand-soft);
   }
 
   .option-text {
@@ -280,7 +281,7 @@
   }
 
   .option-summary {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }

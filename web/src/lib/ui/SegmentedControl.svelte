@@ -70,7 +70,7 @@
     min-inline-size: 0;
     margin: 0;
     padding: 2px;
-    background: var(--bg-muted);
+    background: var(--surface-hover);
     border: 0;
     border-radius: var(--radius-md);
   }
@@ -82,7 +82,7 @@
     background: transparent;
     border: 0;
     border-radius: calc(var(--radius-md) - 2px);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-weight: 400;
     cursor: pointer;
     transition:
@@ -105,8 +105,8 @@
   }
 
   .item[aria-checked='true'] {
-    background: var(--segment-selected-bg);
-    box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--segment-selected-border);
+    background: var(--surface-raised);
+    box-shadow: inset 0 0 0 1px var(--control-border);
     color: var(--text);
     font-weight: 500;
   }

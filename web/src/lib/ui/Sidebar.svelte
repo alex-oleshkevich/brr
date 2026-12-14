@@ -1,45 +1,40 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
   import { page } from '$app/state';
-  import { goto } from '$app/navigation';
   import { events } from '$lib/api/events.svelte';
-  import type { NavItem } from '$lib/nav';
-  import { settingsHref } from '$lib/settings/sections';
+  import { isActive, type NavGroup } from '$lib/nav';
   import Icon from './Icon.svelte';
   import StatusDot from './StatusDot.svelte';
 
-  let { items, version, footer }: { items: NavItem[]; version?: string; footer?: Snippet } = $props();
+  let { groups, version }: { groups: NavGroup[]; version?: string } = $props();
 
-  const sections = ['Work', 'Library'] as const;
-  const groups = $derived(
-    sections.map((section) => ({ section, items: items.filter((item) => item.section === section) })).filter((g) => g.items.length > 0),
-  );
-
-  const active = (item: NavItem) =>
-    item.href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(item.href);
+  // The sidebar renders twice (the column and the mobile drawer), so its ids carry the instance.
+  const uid = $props.id();
   const live = $derived(events.status === 'open');
 </script>
 
 <aside>
-  <div class="brand">
-    <span class="name">brr</span>
-    {#if version}<span class="version">{version}</span>{/if}
+  <div class="top">
+    <a class="brand" href="/">
+      <span class="logo" aria-hidden="true">b</span>
+      <span class="name">brr</span>
+      {#if version}<span class="version">{version}</span>{/if}
+    </a>
+    <StatusDot tone={live ? 'success' : 'warning'} label={live ? 'Live' : 'Reconnecting…'} />
   </div>
 
   <nav aria-label="Main">
-    {#each groups as group (group.section)}
-      <p class="group">{group.section}</p>
-      {#each group.items as item (item.href)}
-        <a class="nav-item" href={item.href} aria-current={active(item) ? 'page' : undefined}>{item.label}</a>
-      {/each}
+    {#each groups as group, index (group.label ?? index)}
+      <div class="group" role={group.label ? 'group' : undefined} aria-labelledby={group.label ? `${uid}-${group.label}` : undefined}>
+        {#if group.label}<p class="heading" id="{uid}-{group.label}">{group.label}</p>{/if}
+        {#each group.items as item (item.href)}
+          <a class="nav-item" href={item.href} aria-current={isActive(item, page.url) ? 'page' : undefined}>
+            <Icon name={item.icon} />
+            <span class="truncate">{item.label}</span>
+          </a>
+        {/each}
+      </div>
     {/each}
   </nav>
-
-  <div class="footer">
-    {@render footer?.()}
-    <button type="button" class="nav-item settings" onclick={() => goto(settingsHref('general'), { noScroll: true, keepFocus: true })}><Icon name="settings" />Settings</button>
-    <StatusDot tone={live ? 'success' : 'warning'} label={live ? 'Live' : 'Reconnecting…'} />
-  </div>
 </aside>
 
 <style>
@@ -48,44 +43,74 @@
     flex-direction: column;
     width: var(--sidebar-w);
     height: 100%;
-    padding: var(--space-3);
-    background: var(--bg-subtle);
+    background: var(--bg);
     border-right: 1px solid var(--border);
+  }
+
+  .top {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    height: var(--topbar-h);
+    padding: 0 var(--space-4) 0 var(--space-5);
+    color: var(--text-muted);
+    font-size: var(--text-xs-size);
   }
 
   .brand {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    height: var(--topbar-h);
-    margin-top: calc(var(--space-3) * -1);
-    padding: 0 var(--space-2);
+    color: var(--text);
+  }
+
+  .logo {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-md);
+    background: var(--brand);
+    color: var(--brand-fg);
+    font-size: var(--text-sm-size);
+    font-weight: 700;
+    line-height: 1;
   }
 
   .name {
-    font-size: var(--text-md-size);
-    line-height: var(--text-md-line);
-    font-weight: 600;
-    letter-spacing: 0;
+    font-size: var(--text-lg-size);
+    line-height: var(--text-lg-line);
+    font-weight: 650;
   }
 
   .version {
-    color: var(--text-tertiary);
+    color: var(--text-muted);
     font-size: var(--text-xs-size);
     line-height: var(--text-xs-line);
+    font-variant-numeric: tabular-nums;
   }
 
   nav {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 0;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3) var(--space-4);
     overflow-y: auto;
+    scrollbar-width: thin;
   }
 
   .group {
-    padding: var(--space-4) var(--space-2) var(--space-1);
-    color: var(--text-tertiary);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .heading {
+    padding: var(--space-1) var(--space-2) 2px;
+    color: var(--text-muted);
     font-size: var(--text-xs-size);
     line-height: var(--text-xs-line);
     font-weight: 500;
@@ -94,40 +119,34 @@
   .nav-item {
     display: flex;
     align-items: center;
-    height: var(--control-h-md);
+    gap: var(--space-2);
+    height: var(--nav-item-h);
     padding: 0 var(--space-2);
     border-radius: var(--radius-md);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-weight: 500;
     transition:
       background-color var(--duration-fast) var(--ease-standard),
       color var(--duration-fast) var(--ease-standard);
   }
 
-  .nav-item:hover,
-  .nav-item[aria-current='page'] {
-    background: var(--bg-muted);
+  .nav-item :global(.icon) {
+    color: var(--text-muted);
+    transition: color var(--duration-fast) var(--ease-standard);
+  }
+
+  .nav-item:hover {
+    background: var(--surface-hover);
     color: var(--text);
   }
 
-  .footer {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding-top: var(--space-3);
+  .nav-item[aria-current='page'] {
+    background: var(--brand-soft);
+    color: var(--text);
   }
 
-  .settings {
-    gap: var(--space-2);
-    border: 0;
-    background: none;
-    font: inherit;
-    font-weight: 500;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .footer > :global(:not(.nav-item)) {
-    margin-left: var(--space-2);
+  .nav-item:hover :global(.icon),
+  .nav-item[aria-current='page'] :global(.icon) {
+    color: var(--brand);
   }
 </style>

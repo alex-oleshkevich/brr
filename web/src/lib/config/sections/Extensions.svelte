@@ -27,9 +27,9 @@
 
   .danger {
     padding: var(--space-3);
-    background: var(--danger-bg);
+    background: var(--danger-soft);
     border: 1px solid var(--danger-border);
     border-radius: var(--radius-md);
-    color: var(--danger-fg);
+    color: var(--danger);
   }
 </style>

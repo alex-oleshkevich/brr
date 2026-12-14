@@ -28,7 +28,7 @@ export function humanize(code: string, raw: string): Humanized {
 
   if (code === 'BuildMissing') {
     const reason = message.replace(/^build missing: /, '').replace(CLI_HINT, '').trim();
-    message = `${reason ? sentence(reason.replace(/[.]$/, '')) : 'No matching browser build is installed'}. Install one on the Builds page.`;
+    message = `${reason ? sentence(reason.replace(/[.]$/, '')) : 'No matching browser build is installed'}. Install one on the Browser versions page.`;
   } else if (NOT_A_NUMBER.test(message)) {
     message = 'Enter a whole number of 0 or more.';
   } else if (code === 'StorageUnavailable') {

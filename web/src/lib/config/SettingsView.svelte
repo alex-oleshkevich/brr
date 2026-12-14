@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { api, unwrap } from '$lib/api/client';
+  import { getSettings } from '$lib/api/settings';
+  import { allBuilds, allExtensions, allPools, allProxies } from '$lib/api/lists';
   import { liveQuery } from '$lib/api/live.svelte';
   import Badge from '$lib/ui/Badge.svelte';
   import Card from '$lib/ui/Card.svelte';
@@ -33,11 +34,11 @@
     compare?: Settings;
   } = $props();
 
-  const buildsQuery = liveQuery(async () => (await unwrap(api.GET('/v1/builds'))).builds, { kinds: [] });
-  const proxiesQuery = liveQuery(async () => (await unwrap(api.GET('/v1/proxies', { params: { query: { limit: 100 } } }))).proxies, { kinds: [] });
-  const poolsQuery = liveQuery(async () => (await unwrap(api.GET('/v1/proxy-pools'))).pools, { kinds: [] });
-  const libraryQuery = liveQuery(async () => (await unwrap(api.GET('/v1/extensions'))).extensions, { kinds: [] });
-  const defaultsQuery = liveQuery(async () => (await unwrap(api.GET('/v1/settings'))).settings, { kinds: [] });
+  const buildsQuery = liveQuery(allBuilds, { kinds: [] });
+  const proxiesQuery = liveQuery(allProxies, { kinds: [] });
+  const poolsQuery = liveQuery(allPools, { kinds: [] });
+  const libraryQuery = liveQuery(allExtensions, { kinds: [] });
+  const defaultsQuery = liveQuery(async () => (await getSettings()).settings, { kinds: [] });
 
   const profileExtensions = $derived(
     extensions.map((ext) => ({ extension_id: ext.id, auto_update: false, pinned_version: ext.version })),
@@ -205,7 +206,7 @@
   }
 
   .advanced-note {
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .advanced-body {
@@ -229,10 +230,10 @@
     gap: var(--space-1);
     margin: var(--space-4) 0 0;
     padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
-    background: var(--warning-bg, var(--bg-subtle));
+    background: var(--warning-soft, var(--surface-sunken));
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .diffs strong {
@@ -241,6 +242,6 @@
   }
 
   .version {
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 </style>

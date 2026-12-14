@@ -4,7 +4,6 @@
   import Switch from '$lib/ui/Switch.svelte';
   import { isUnhealthy, proxyOptionLabel, unhealthyReason, type Proxy } from '../proxy';
   import type { SectionProps } from '../form';
-  import { settingsHref } from '$lib/settings/sections';
 
   let { settings, readonly = false, proxies, pools }: SectionProps = $props();
 
@@ -36,7 +35,7 @@
 <div class="fields">
   <Select label="Proxy" bind:value={proxy} options={proxyOptions} disabled={readonly} />
   {#if chosen && isUnhealthy(chosen)}
-    <p class="warning" role="status">This proxy is unhealthy: {unhealthyReason(chosen)}. Launches with it fail until it is fixed. <a href={settingsHref('proxies')}>Open Proxies</a></p>
+    <p class="warning" role="status">This proxy is unhealthy: {unhealthyReason(chosen)}. Launches with it fail until it is fixed. <a href="/proxies">Open Proxies</a></p>
   {/if}
   <Switch label="Match location to proxy (GeoIP)" bind:checked={geoip} disabled={readonly} hint="Sets timezone, locale and geolocation from the proxy's exit IP." />
 </div>
@@ -44,7 +43,7 @@
 <style>
   .warning {
     margin: 0;
-    color: var(--warning-fg);
+    color: var(--warning);
   }
 
   .fields {

@@ -34,7 +34,7 @@ h4 {
 }
 
 a {
-  color: var(--accent-text);
+  color: var(--brand);
   text-decoration: none;
 }
 
@@ -43,14 +43,14 @@ a {
 }
 
 code {
-  font: 400 var(--text-sm-size) / var(--text-sm-line) var(--font-mono);
-  background: var(--bg-muted);
+  font: 400 var(--text-mono-size) / var(--text-mono-line) var(--font-mono);
+  background: var(--surface-hover);
   border-radius: var(--radius-sm);
   padding: 0 var(--space-1);
 }
 
 ::selection {
-  background: var(--accent-subtle);
+  background: var(--brand-soft);
 }
 
 button,
@@ -62,7 +62,7 @@ textarea {
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -101,14 +101,19 @@ td :focus-visible,
   white-space: nowrap;
 }
 
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-size);
+}
+
+/* Reduced motion keeps fades and colour changes only; nothing slides or pulses. */
 @media (prefers-reduced-motion: reduce) {
-  :root {
-    --duration-fast: 0ms;
-    --duration-base: 0ms;
-    --duration-slow: 0ms;
+  *,
+  *::before,
+  *::after {
+    transition-property: opacity, color, background-color, border-color !important;
   }
 
-  .skeleton,
   .status-dot-pulse,
   .progress-indeterminate {
     animation: none;
@@ -143,11 +148,11 @@ td :focus-visible,
 }
 
 .field-hint {
-  color: var(--text-tertiary);
+  color: var(--text-muted);
 }
 
 .field-error {
-  color: var(--danger-fg);
+  color: var(--danger);
 }
 
 /* A link inside running text can't rely on colour alone. */
@@ -159,8 +164,8 @@ td :focus-visible,
   width: 100%;
   height: var(--control-h-md);
   padding: 0 var(--space-3);
-  background: var(--bg);
-  border: 1px solid var(--border-control);
+  background: var(--surface-sunken);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-md);
   font-size: var(--text-base-size);
   line-height: var(--text-base-line);
@@ -168,22 +173,22 @@ td :focus-visible,
 }
 
 .control::placeholder {
-  color: var(--text-tertiary);
+  color: var(--text-muted);
 }
 
 .control:disabled {
-  background: var(--bg-muted);
-  color: var(--text-disabled);
+  background: var(--surface-hover);
+  color: var(--text-faint);
   cursor: not-allowed;
 }
 
 .control[readonly] {
-  background: var(--bg-muted);
-  color: var(--text-secondary);
+  background: var(--surface-hover);
+  color: var(--text-muted);
 }
 
 .control[aria-invalid='true'] {
-  border-color: var(--danger-solid);
+  border-color: var(--danger);
 }
 
 textarea.control {

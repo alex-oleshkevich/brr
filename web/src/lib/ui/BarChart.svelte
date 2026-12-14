@@ -141,7 +141,7 @@
   }
 
   .axis {
-    fill: var(--text-tertiary);
+    fill: var(--text-muted);
     font-size: var(--text-xs-size);
     font-variant-numeric: tabular-nums;
   }
@@ -157,7 +157,7 @@
     margin-top: var(--space-3);
     padding: 0;
     list-style: none;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }

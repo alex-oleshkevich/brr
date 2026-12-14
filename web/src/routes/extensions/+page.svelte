@@ -1,14 +1,24 @@
 <script lang="ts">
+  import { getSettings } from '$lib/api/settings';
+  import { onMount } from 'svelte';
   import { api, unwrap } from '$lib/api/client';
+  import { allExtensions, allTemplates } from '$lib/api/lists';
   import { liveQuery } from '$lib/api/live.svelte';
+  import { count } from '$lib/format';
+  import { byNumber, byText, matchesText, sortRows, takeParam, urlState } from '$lib/list.svelte';
   import AddExtensionDialog from '$lib/extensions/AddExtensionDialog.svelte';
   import AddToTemplatesDialog from '$lib/extensions/AddToTemplatesDialog.svelte';
   import { templateTitle } from '$lib/config/templates';
-
+  import { saveBlob } from '$lib/download';
+  import { settingsHref } from '$lib/settings/sections';
   import Button from '$lib/ui/Button.svelte';
+  import Card from '$lib/ui/Card.svelte';
   import Dialog from '$lib/ui/Dialog.svelte';
+  import FilterBar from '$lib/ui/FilterBar.svelte';
+  import KeyValue from '$lib/ui/KeyValue.svelte';
   import Menu from '$lib/ui/Menu.svelte';
   import PageHeader from '$lib/ui/PageHeader.svelte';
+  import Select from '$lib/ui/Select.svelte';
   import Table from '$lib/ui/Table.svelte';
   import { confirm } from '$lib/ui/confirm.svelte';
   import { toast } from '$lib/ui/toast.svelte';
@@ -21,20 +31,64 @@
     amo: 'Firefox Add-ons',
     local: 'Local file',
   };
+  const ENGINE_LABELS: Record<ExtensionView['engine'], string> = { chromium: 'Chromium', camoufox: 'Camoufox' };
+
+  const view = urlState({ q: '', engine: '', source: '', sort: 'name' });
 
   let adding = $state(false);
   let updating = $state<string | null>(null);
   let addingToTemplates = $state<ExtensionView | null>(null);
   let addToTemplatesOpen = $state(false);
 
-  const list = liveQuery(async () => (await unwrap(api.GET('/v1/extensions'))).extensions, { kinds: ['extension.*'] });
-  const templates = liveQuery(async () => (await unwrap(api.GET('/v1/templates'))).templates, { kinds: [] });
-  const templateName = (id: string) => {
-    const found = (templates.data ?? []).find((t) => t.id === id);
-    return found ? templateTitle(found) : id;
+  const list = liveQuery(allExtensions, { kinds: ['extension.*'] });
+  const templates = liveQuery(allTemplates, { kinds: [] });
+  const templateNames = $derived(new Map((templates.data ?? []).map((t) => [t.id, templateTitle(t)])));
+  const templateName = (id: string) => templateNames.get(id) ?? id;
+  const info = liveQuery(() => unwrap(api.GET('/v1/system/info')), { kinds: [] });
+  const extensionId = liveQuery(async () => (await getSettings()).settings.server.extension_id, { kinds: ['settings.changed'] });
+  let downloading = $state(false);
+
+  async function downloadCompanion() {
+    downloading = true;
+    try {
+      const out = await unwrap(api.GET('/v1/extensions/companion'));
+      saveBlob(await (await fetch(`data:application/zip;base64,${out.file}`)).blob(), out.filename);
+    } catch (e) {
+      toast.apiError(e, "Couldn't download the companion extension");
+    } finally {
+      downloading = false;
+    }
+  }
+
+  const compares = {
+    name: byText((e: ExtensionView) => e.name),
+    engine: byText((e: ExtensionView) => ENGINE_LABELS[e.engine]),
+    source: byText((e: ExtensionView) => SOURCE_LABELS[e.source]),
+    version: byText((e: ExtensionView) => e.latest_version),
+    templates: byNumber((e: ExtensionView) => (e.template_ids ?? []).length),
+    profiles: byNumber((e: ExtensionView) => e.profiles.length),
   };
+  const filtering = $derived(view.q.trim() !== '' || view.engine !== '' || view.source !== '');
+  const rows = $derived(
+    list.data &&
+      sortRows(
+        list.data.filter(
+          (e) => matchesText(view.q, e.name, e.source_ref) && (!view.engine || e.engine === view.engine) && (!view.source || e.source === view.source),
+        ),
+        view.sort,
+        compares,
+      ),
+  );
 
+  function clearFilters() {
+    view.q = '';
+    view.engine = '';
+    view.source = '';
+  }
 
+  onMount(() => {
+    if (takeParam('add')) adding = true;
+  });
 
   async function checkUpdate(ext: ExtensionView) {
     if (updating) return;
@@ -105,29 +159,52 @@
   </Dialog>
 {/if}
 
+{#snippet clearAction()}
+  <Button onclick={clearFilters}>Clear filters</Button>
+{/snippet}
+
+{#if list.data?.length}
+  <FilterBar
+    label="Filter extensions"
+    placeholder="Filter by name"
+    bind:query={view.q}
+    filtered={filtering}
+    onclear={clearFilters}
+    shown={rows?.length ?? 0}
+    total={list.data.length}
+    noun="extension"
+  >
+    <Select label="Engine" hideLabel bind:value={view.engine} options={[{ value: '', label: 'Any engine' }, ...Object.entries(ENGINE_LABELS).map(([value, label]) => ({ value, label }))]} />
+    <Select label="Source" hideLabel bind:value={view.source} options={[{ value: '', label: 'Any source' }, ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label }))]} />
+  </FilterBar>
+{/if}
+
 <Table
   caption="Extensions"
   columns={[
-    { key: 'name', label: 'Name', width: '24%' },
-    { key: 'engine', label: 'Engine', width: '14%' },
-    { key: 'source', label: 'Source', width: '14%' },
-    { key: 'version', label: 'Version', width: '10%' },
-    { key: 'templates', label: 'Templates using it', width: '17%' },
-    { key: 'profiles', label: 'Profiles using it', width: '17%' },
+    { key: 'name', label: 'Name', width: '24%', sortable: true },
+    { key: 'engine', label: 'Engine', width: '12%', sortable: true, priority: 2 },
+    { key: 'source', label: 'Source', width: '15%', sortable: true, priority: 2 },
+    { key: 'version', label: 'Version', width: '11%', sortable: true },
+    { key: 'templates', label: 'Templates using it', width: '17%', sortable: true, descFirst: true, priority: 2 },
+    { key: 'profiles', label: 'Profiles using it', width: '17%', sortable: true, descFirst: true, priority: 2 },
     { key: 'actions', label: 'Actions', width: '48px', srOnly: true },
   ]}
-  rows={list.data}
+  {rows}
+  bind:sort={view.sort}
   key={(row: ExtensionView) => row.id}
   loading={list.loading}
   error={list.error}
   onretry={() => list.reload()}
-  empty={{ icon: 'puzzle', title: 'No extensions yet', description: 'Add one from the Chrome Web Store, Firefox Add-ons or a file. Then turn it on for a profile.' }}
+  empty={filtering
+    ? { title: 'No matching extensions', description: 'Try another name, engine or source.', action: clearAction }
+    : { title: 'No extensions yet', description: 'Add one from the Chrome Web Store, Firefox Add-ons or a file. Then turn it on for a profile.' }}
 >
   {#snippet row(ext: ExtensionView)}
     <td>
       <span class="truncate">{ext.name}</span>
     </td>
-    <td>{ext.engine === 'camoufox' ? 'Camoufox' : 'Chromium'}</td>
+    <td>{ENGINE_LABELS[ext.engine]}</td>
     <td>{SOURCE_LABELS[ext.source]}</td>
     <td class="num">{ext.latest_version ?? '—'}</td>
     <td class="truncate" title={(ext.template_ids ?? []).map(templateName).join(', ') || undefined}>
@@ -153,11 +230,54 @@
   {/snippet}
 </Table>
 
+<div class="companion">
+  <Card id="companion" title="Companion extension" description="Lets brr and your agents use tabs in the Chrome you already run. Only tabs you put in its blue brr group are shared.">
+    <ol class="steps">
+      <li>Download the zip and unzip it.</li>
+      <li>Open <code>chrome://extensions</code>, turn on Developer mode, click Load unpacked and pick the unzipped folder.</li>
+      <li>Click the brr icon in Chrome's toolbar, then Allow and connect. The browser appears under <a href="/browsers?view=attached">Browsers → Attached</a>.</li>
+      {#if info.data?.auth.enabled}
+        <li>brr has an operator key, so it only accepts the extension ID you allow. Copy the ID Chrome shows for the extension into <a href={settingsHref('general', 'server.extension_id')}>Settings → General</a>, then restart the daemon.</li>
+      {/if}
+    </ol>
+    {#if info.data?.auth.enabled}
+      <KeyValue items={[{ label: 'Allowed extension ID', value: extensionId.data ?? null, mono: true, copy: true }]} />
+    {/if}
+    <div class="download">
+      <Button icon="download" loading={downloading} onclick={downloadCompanion}>Download companion zip</Button>
+    </div>
+  </Card>
+</div>
+
 <style>
+  .companion {
+    margin-top: var(--space-8);
+  }
+
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-4);
+    padding-left: var(--space-5);
+    max-width: 72ch;
+  }
+
+  .steps a {
+    text-decoration: underline;
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm-size);
+  }
+
+  .download {
+    margin-top: var(--space-4);
+  }
+
   .profiles {
     margin: var(--space-3) 0 0;
     padding-left: var(--space-5);
   }
 </style>
-
-

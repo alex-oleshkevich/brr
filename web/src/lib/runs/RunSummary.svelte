@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refOf } from '$lib/events/data';
   import { api, unwrap } from '$lib/api/client';
   import { liveQuery } from '$lib/api/live.svelte';
   import type { components } from '$lib/api/schema';
@@ -38,7 +39,7 @@
   );
   const leases = liveQuery(
     async () => (await unwrap(api.GET('/v1/leases', { params: { query: { instance_id: run.id, include_released: true } } }))).leases,
-    { kinds: ['lease.*'], match: (e) => (e.data as { instance_id?: string } | null)?.instance_id === run.id },
+    { kinds: ['lease.*'], match: (e) => refOf(e, 'instance_id') === run.id },
   );
 
   const hosts = liveQuery(async () => (await unwrap(api.GET('/v1/hosts'))).hosts, { kinds: ['instance.state_changed'] });
@@ -78,7 +79,7 @@
       { label: 'Restarts', value: run.restart_count > 0 ? run.restart_count : null },
       { label: 'Run ID', value: run.id, mono: true, copy: true },
       { label: 'Process ID', value: run.pid && !isFinal(run) ? run.pid : null },
-      { label: 'Browser log', value: run.log_path ?? null, mono: true, copy: true },
+      { label: 'Browser log', value: run.log_path ?? null, href: `/health?log=${run.id}#logs`, mono: true, copy: true },
     ].filter((item) => item.value !== null),
   );
 </script>

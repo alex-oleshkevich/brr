@@ -1,7 +1,12 @@
 <script lang="ts">
+  import { getSettings } from '$lib/api/settings';
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { ApiError, api, unwrap } from '$lib/api/client';
+  import { allBuilds, allPools, allProfiles, allProxies, allTemplates } from '$lib/api/lists';
   import { liveQuery } from '$lib/api/live.svelte';
+  import { count } from '$lib/format';
+  import { byNumber, byText, matchesText, sortRows, takeParam, then, urlState } from '$lib/list.svelte';
   import NewProfileDialog from '$lib/profiles/NewProfileDialog.svelte';
   import { engineOf, type Settings } from '$lib/config/form';
   import { proxyName } from '$lib/config/proxy';
@@ -9,14 +14,20 @@
   import Badge from '$lib/ui/Badge.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Dialog from '$lib/ui/Dialog.svelte';
-  import EmptyState from '$lib/ui/EmptyState.svelte';
+  import FilterBar from '$lib/ui/FilterBar.svelte';
   import Input from '$lib/ui/Input.svelte';
   import Menu from '$lib/ui/Menu.svelte';
   import PageHeader from '$lib/ui/PageHeader.svelte';
-  import Skeleton from '$lib/ui/Skeleton.svelte';
+  import Select from '$lib/ui/Select.svelte';
+  import Table from '$lib/ui/Table.svelte';
   import { confirm } from '$lib/ui/confirm.svelte';
   import { toast } from '$lib/ui/toast.svelte';
   import { profileNameError } from '$lib/profiles/restore';
+
+  const ENGINE_LABELS = { chromium: 'Chromium', camoufox: 'Camoufox' } as const;
+  const SOURCE_LABELS = { builtin: 'Built-in', yours: 'Yours' } as const;
+
+  const view = urlState({ q: '', engine: '', source: '', sort: 'name' });
 
   let creatingProfile = $state(false);
   let createTemplateId = $state<string | undefined>(undefined);
@@ -34,17 +45,17 @@
   const duplicateNameError = $derived(duplicateName.trim() === '' ? null : profileNameError(duplicateName.trim()));
   const newNameError = $derived(newName.trim() === '' ? null : profileNameError(newName.trim()));
 
-  const list = liveQuery(async () => (await unwrap(api.GET('/v1/templates'))).templates, { kinds: [] });
+  const list = liveQuery(allTemplates, { kinds: [] });
   $effect(() => {
     const refresh = () => list.reload();
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
   });
-  const buildsQuery = liveQuery(async () => (await unwrap(api.GET('/v1/builds'))).builds, { kinds: ['build.*'] });
-  const profilesQuery = liveQuery(async () => (await unwrap(api.GET('/v1/profiles'))).profiles, { kinds: ['profile.*'] });
-  const proxiesQuery = liveQuery(async () => (await unwrap(api.GET('/v1/proxies', { params: { query: { limit: 100 } } }))).proxies, { kinds: [] });
-  const poolsQuery = liveQuery(async () => (await unwrap(api.GET('/v1/proxy-pools'))).pools, { kinds: [] });
-  const settingsQuery = liveQuery(async () => (await unwrap(api.GET('/v1/settings'))).settings, { kinds: [] });
+  const buildsQuery = liveQuery(allBuilds, { kinds: ['build.*'] });
+  const profilesQuery = liveQuery(allProfiles, { kinds: ['profile.*'] });
+  const proxiesQuery = liveQuery(allProxies, { kinds: [] });
+  const poolsQuery = liveQuery(allPools, { kinds: [] });
+  const settingsQuery = liveQuery(async () => (await getSettings()).settings, { kinds: [] });
 
   const builtins = $derived((list.data ?? []).filter((t) => t.builtin));
   const yours = $derived((list.data ?? []).filter((t) => !t.builtin));
@@ -71,6 +82,45 @@
     }
     return 'Proxy';
   }
+
+  const engine = (t: Template) => engineOf(t.settings, buildsQuery.data ?? []);
+  const display = (t: Template) => t.settings.display[0].toUpperCase() + t.settings.display.slice(1);
+
+  const compares = {
+    name: then(
+      byNumber((t: Template) => Number(t.builtin)),
+      byText((t: Template) => templateTitle(t)),
+    ),
+    engine: byText((t: Template) => ENGINE_LABELS[engine(t)]),
+    display: byText(display),
+    proxy: byText((t: Template) => proxyLabel(t.settings)),
+    extensions: byNumber((t: Template) => (t.extensions ?? []).length),
+    profiles: byNumber((t: Template) => profileCount.get(t.id) ?? 0),
+  };
+  const filtering = $derived(view.q.trim() !== '' || view.engine !== '' || view.source !== '');
+  const rows = $derived(
+    list.data &&
+      sortRows(
+        list.data.filter(
+          (t) =>
+            matchesText(view.q, templateTitle(t), t.name, templatePurpose(t)) &&
+            (!view.engine || engine(t) === view.engine) &&
+            (!view.source || t.builtin === (view.source === 'builtin')),
+        ),
+        view.sort,
+        compares,
+      ),
+  );
+
+  function clearFilters() {
+    view.q = '';
+    view.engine = '';
+    view.source = '';
+  }
+
+  onMount(() => {
+    if (takeParam('new')) openNew();
+  });
 
   function newFromTemplate(t: Template) {
     createTemplateId = t.id;
@@ -230,129 +280,90 @@
   {/snippet}
 </Dialog>
 
-{#if list.loading && !list.data}
-  <div class="grid" aria-busy="true">
-    {#each { length: 4 } as _, i (i)}<Skeleton height="150px" radius="var(--radius-lg)" />{/each}
-  </div>
-{:else if list.error && !list.data}
-  <EmptyState tone="danger" title="Couldn't load templates" description={list.error.message}>
-    {#snippet action()}<Button onclick={() => list.reload()}>Retry</Button>{/snippet}
-  </EmptyState>
-{:else}
-  {#snippet card(t: Template)}
-    <article class="card">
-      <div class="card-head">
-        <h3><a href="/templates/{t.id}">{templateTitle(t)}</a></h3>
-        <Menu
-          label="Actions for {templateTitle(t)}"
-          items={[
-            t.builtin
-              ? { label: 'Duplicate', onselect: () => openDuplicate(t) }
-              : { label: 'Edit', onselect: () => goto(`/templates/${t.id}`) },
-            ...(t.builtin ? [] : [{ label: 'Duplicate…', onselect: () => openDuplicate(t) }]),
-            { label: 'New profile from this', onselect: () => newFromTemplate(t) },
-            ...(!t.builtin ? ['separator' as const, { label: 'Delete…', tone: 'danger' as const, onselect: () => remove(t) }] : []),
-          ]}
-        />
-      </div>
-      {#if templatePurpose(t)}<p class="purpose">{templatePurpose(t)}</p>{/if}
-      <dl class="facts">
-        <div><dt>Engine</dt><dd>{engineOf(t.settings, buildsQuery.data ?? []) === 'camoufox' ? 'Camoufox' : 'Chromium'}</dd></div>
-        <div><dt>Display</dt><dd>{t.settings.display[0].toUpperCase() + t.settings.display.slice(1)}</dd></div>
-        <div><dt>Proxy</dt><dd class="truncate">{proxyLabel(t.settings)}</dd></div>
-        <div><dt>Extensions</dt><dd>{(t.extensions ?? []).length === 0 ? 'None' : `${(t.extensions ?? []).length}`}</dd></div>
-        <div><dt>Profiles made from it</dt><dd>{profileCount.get(t.id) ?? 0}</dd></div>
-      </dl>
-      {#if t.builtin}<Badge>Built-in</Badge>{/if}
-    </article>
-  {/snippet}
+{#snippet clearAction()}
+  <Button onclick={clearFilters}>Clear filters</Button>
+{/snippet}
 
-  <section aria-labelledby="builtin-templates">
-    <h2 id="builtin-templates">Built-in</h2>
-    {#if builtins.length === 0}
-      <EmptyState title="No built-in templates" description="Built-in templates appear here once brr has loaded them." />
-    {:else}
-      <div class="grid">{#each builtins as t (t.id)}{@render card(t)}{/each}</div>
-    {/if}
-  </section>
-
-  <section aria-labelledby="your-templates">
-    <h2 id="your-templates">Yours</h2>
-    {#if yours.length === 0}
-      <EmptyState icon="template" title="No templates of yours yet" description="Create one from a built-in starting point, then reuse it for new profiles.">
-        {#snippet action()}<Button variant="primary" onclick={openNew}>New template</Button>{/snippet}
-      </EmptyState>
-    {:else}
-      <div class="grid">{#each yours as t (t.id)}{@render card(t)}{/each}</div>
-    {/if}
-  </section>
+{#if list.data?.length}
+  <FilterBar
+    label="Filter templates"
+    placeholder="Filter by name"
+    bind:query={view.q}
+    filtered={filtering}
+    onclear={clearFilters}
+    shown={rows?.length ?? 0}
+    total={list.data.length}
+    noun="template"
+  >
+    <Select label="Engine" hideLabel bind:value={view.engine} options={[{ value: '', label: 'Any engine' }, ...Object.entries(ENGINE_LABELS).map(([value, label]) => ({ value, label }))]} />
+    <Select label="Source" hideLabel bind:value={view.source} options={[{ value: '', label: 'Built-in and yours' }, ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label }))]} />
+  </FilterBar>
 {/if}
 
+<Table
+  caption="Templates"
+  columns={[
+    { key: 'name', label: 'Name', width: '34%', sortable: true },
+    { key: 'engine', label: 'Engine', width: '12%', sortable: true, priority: 2 },
+    { key: 'display', label: 'Display', width: '11%', sortable: true, priority: 2 },
+    { key: 'proxy', label: 'Proxy', width: '15%', sortable: true, priority: 2 },
+    { key: 'extensions', label: 'Extensions', width: '11%', align: 'right', sortable: true, descFirst: true, priority: 2 },
+    { key: 'profiles', label: 'Profiles', width: '11%', align: 'right', sortable: true, descFirst: true },
+    { key: 'actions', label: 'Actions', width: '48px', srOnly: true },
+  ]}
+  {rows}
+  bind:sort={view.sort}
+  key={(row: Template) => row.id}
+  loading={list.loading && !list.data}
+  error={list.data ? null : list.error}
+  onretry={() => list.reload()}
+  empty={filtering
+    ? { title: 'No matching templates', description: 'Try another name, engine or source.', action: clearAction }
+    : { title: 'No templates yet', description: 'Built-in templates appear here once brr has loaded them.' }}
+>
+  {#snippet row(t: Template)}
+    <td>
+      <span class="name">
+        <a class="truncate" href="/templates/{t.id}" title={templatePurpose(t) || undefined}>{templateTitle(t)}</a>
+        {#if t.builtin}<Badge>Built-in</Badge>{/if}
+      </span>
+    </td>
+    <td>{ENGINE_LABELS[engine(t)]}</td>
+    <td>{display(t)}</td>
+    <td class="truncate" title={proxyLabel(t.settings)}>{proxyLabel(t.settings)}</td>
+    <td class="num right">{(t.extensions ?? []).length}</td>
+    <td class="num right">{profileCount.get(t.id) ?? 0}</td>
+    <td>
+      <Menu
+        label="Actions for {templateTitle(t)}"
+        items={[
+          t.builtin
+            ? { label: 'Duplicate', onselect: () => openDuplicate(t) }
+            : { label: 'Edit', onselect: () => goto(`/templates/${t.id}`) },
+          ...(t.builtin ? [] : [{ label: 'Duplicate…', onselect: () => openDuplicate(t) }]),
+          { label: 'New profile from this', onselect: () => newFromTemplate(t) },
+          ...(!t.builtin ? ['separator' as const, { label: 'Delete…', tone: 'danger' as const, onselect: () => remove(t) }] : []),
+        ]}
+      />
+    </td>
+  {/snippet}
+</Table>
+
 <style>
-  section {
-    margin-bottom: var(--space-6);
-  }
-
-  h2 {
-    margin-bottom: var(--space-3);
-    font-size: var(--text-md-size);
-    line-height: var(--text-md-line);
-  }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: var(--space-4);
-  }
-
-  .card {
+  .name {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-  }
-
-  .card-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-
-  .card-head h3 {
-    font-size: var(--text-base-size);
-    line-height: var(--text-base-line);
-  }
-
-  .purpose {
-    color: var(--text-secondary);
-    font-size: var(--text-sm-size);
-    line-height: var(--text-sm-line);
-  }
-
-  .facts {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    margin: 0;
-  }
-
-  .facts div {
-    display: grid;
-    grid-template-columns: 150px minmax(0, 1fr);
-    gap: var(--space-3);
-  }
-
-  .facts dt {
-    color: var(--text-secondary);
-  }
-
-  .facts dd {
-    margin: 0;
+    align-items: center;
+    gap: var(--space-2);
     min-width: 0;
+  }
+
+  .name a {
+    min-width: 0;
+    font-weight: 500;
+  }
+
+  .name :global(.badge) {
+    flex: none;
   }
 
   .fields {
@@ -385,12 +396,12 @@
   }
 
   .option.selected {
-    border-color: var(--accent);
-    background: var(--accent-subtle);
+    border-color: var(--brand);
+    background: var(--brand-soft);
   }
 
   .option input {
-    accent-color: var(--accent);
+    accent-color: var(--brand);
   }
 
   .option-name {
@@ -400,7 +411,7 @@
 
   .option-summary {
     display: block;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }

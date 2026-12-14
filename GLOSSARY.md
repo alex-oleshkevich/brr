@@ -154,7 +154,7 @@ The manager's local proxy that adds upstream credentials for a browser.
 A URL plus an element or text that proves a Profile is logged in to a site.
 
 **Companion extension**:
-brr's browser extension that lets the manager drive Live browser tabs after the user consents.
+brr's browser extension that lets the manager drive Live browser tabs after the user consents; loaded by default into every Chromium-family Instance brr launches.
 
 ## Captcha
 
@@ -170,12 +170,12 @@ The web UI never shows the internal names. API, CLI, MCP, specs and event kinds 
 
 | Internal | UI word |
 |---|---|
-| Instance | **browser** ("running browser" where needed); nav item "Browsers". Of any state, a **run**; finished runs live in History |
+| Instance | **browser** ("running browser" where needed); nav item "Browsers". Of any state, a **run**; finished runs live on Runs |
 | Lease, held by | **"In use by <agent label>"**, or "You're in control" when the UI holds it. Never "Lease" |
 | Client | **agent** (its label). The UI's own client is "you" |
 | Build | **browser version**; nav item "Browser versions" |
-| Artifact | **file**; History → Files tab |
-| Events | **Activity**; History → Activity tab |
+| Artifact | **file**; nav item "Files" |
+| Events | **Events** (nav item); "Activity" on a run or Browser |
 | Limits, Admission | **Capacity** (a Settings section); "Waiting to start" replaces "admission queue" |
 | Static / Adaptive limit mode | **"Fixed limits" / "Based on free memory"** |
 | One-shot pool, linger | "Pre-started browsers for one-off jobs"; "Keep a one-off browser open after its job (s)" |
@@ -189,7 +189,7 @@ The web UI never shows the internal names. API, CLI, MCP, specs and event kinds 
 | Promote | **"Keep this run's data"** |
 | Persistent / Ephemeral Profile | **"Keeps data" / "Fresh each time"** |
 
-Nav groups: **Work** (Overview, Browsers, History), **Library** (Profiles, Templates, Extensions, Logins, Browser versions), plus a Settings button that opens the Settings dialog (Proxies, Captcha, Capacity and Storage are sections there).
+Nav groups: Overview, **Operate** (Browsers, Inbox, Playground), **Activity** (Runs, Events, Agent calls, Files, Captcha solves), **Library** (Profiles, Templates, Extensions, Logins, Proxies, Browser versions), **Agents** (Connect, Clients & access, MCP tools), **System** (Hosts, Storage, Health, Settings). Settings is a page at `/settings` with a tree of 12 sections (Capacity, Captcha and Storage & data among them). A Tab's tools (capture, console, network, cookies, storage, emulation, blocking) open in its **Tools** sheet on the Browser page.
 
 UI wording: the full table of UI words and their meaning is §3 of `docs/specs/2026-11-16-web-ui-redesign.md`.
 

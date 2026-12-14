@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refOf } from '$lib/events/data';
   import { api, unwrap } from '$lib/api/client';
   import { events, type BrrEvent } from '$lib/api/events.svelte';
   import { pagedQuery } from '$lib/api/paged.svelte';
@@ -17,7 +18,7 @@
   let { run }: { run: Instance } = $props();
 
   const mentionsRun = (e: BrrEvent) =>
-    (e.data as { instance_id?: string } | null)?.instance_id === run.id || (e.subject.type === 'instance' && e.subject.id === run.id);
+    refOf(e, 'instance_id') === run.id || (e.subject.type === 'instance' && e.subject.id === run.id);
 
   // The daemon matches the Instance on both its own events and those of its Tabs and leases.
   const list = pagedQuery(
@@ -55,7 +56,7 @@
   loading={list.loading}
   error={list.error}
   onretry={() => list.reload()}
-  empty={{ icon: 'activity', title: 'No activity', compact: true }}
+  empty={{ title: 'No activity', compact: true }}
   footer={list.hasMore || list.capped ? more : undefined}
 >
   {#snippet row(item: BrrEvent)}

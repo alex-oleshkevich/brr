@@ -265,7 +265,7 @@
   }
 
   .note {
-    color: var(--text-tertiary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
@@ -289,7 +289,7 @@
   }
 
   .failure {
-    color: var(--danger-fg);
+    color: var(--danger);
     font-weight: 500;
   }
 
@@ -299,7 +299,7 @@
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     overflow-wrap: anywhere;
   }
 

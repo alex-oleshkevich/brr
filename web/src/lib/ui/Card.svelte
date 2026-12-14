@@ -26,6 +26,7 @@
 
 <style>
   .card {
+    overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -33,6 +34,7 @@
 
   header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
@@ -41,13 +43,13 @@
   }
 
   h2 {
-    font-size: var(--text-md-size);
-    line-height: var(--text-md-line);
+    font-size: var(--text-lg-size);
+    line-height: var(--text-lg-line);
     letter-spacing: 0;
   }
 
   p {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }
@@ -63,5 +65,12 @@
 
   .body.flush {
     padding: 0;
+  }
+
+  /* A table in a flush card is the card's content, not a second card. */
+  .body.flush > :global(.table-wrap) {
+    background: none;
+    border: 0;
+    border-radius: 0;
   }
 </style>

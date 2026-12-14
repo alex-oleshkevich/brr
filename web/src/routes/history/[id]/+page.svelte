@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refOf } from '$lib/events/data';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { api, unwrap } from '$lib/api/client';
@@ -9,7 +10,7 @@
   import { canRelaunch, outcome, profileLabel, relaunch } from '$lib/instances/actions';
   import RunActivity from '$lib/runs/RunActivity.svelte';
   import RunCaptcha from '$lib/runs/RunCaptcha.svelte';
-  import RunFiles from '$lib/runs/RunFiles.svelte';
+  import ArtifactList from '$lib/runs/ArtifactList.svelte';
   import RunLogins from '$lib/runs/RunLogins.svelte';
   import RunNetwork from '$lib/runs/RunNetwork.svelte';
   import RunSettings from '$lib/runs/RunSettings.svelte';
@@ -38,7 +39,7 @@
   const instanceId = $derived(page.params.id ?? '');
   const instance = liveQuery(() => unwrap(api.GET('/v1/instances/{instance_id}', { params: { path: { instance_id: instanceId } } })), {
     kinds: ['instance.state_changed'],
-    match: (e) => (e.data as { instance_id?: string } | null)?.instance_id === instanceId || (e.subject.type === 'instance' && e.subject.id === instanceId),
+    match: (e) => refOf(e, 'instance_id') === instanceId || (e.subject.type === 'instance' && e.subject.id === instanceId),
   });
 
   const run = $derived(instance.data);
@@ -65,7 +66,7 @@
 </script>
 
 {#if instance.loading}
-  <DetailLayout title="Run" back={{ href: '/history', label: 'History' }}>
+  <DetailLayout title="Run" back={{ href: '/runs', label: 'Runs' }}>
     <div class="skeletons" aria-busy="true">
       {#each { length: 5 } as _, i (i)}<Skeleton width="{40 + ((i * 17) % 40)}%" />{/each}
     </div>
@@ -73,7 +74,7 @@
 {:else if instance.error && !run}
   {#if instance.error.code === 'NotFound'}
     <EmptyState level={1} title="Run not found" description="It may have been removed after its retention period.">
-      {#snippet action()}<Button href="/history">Back to history</Button>{/snippet}
+      {#snippet action()}<Button href="/runs">Back to runs</Button>{/snippet}
     </EmptyState>
   {:else}
     <EmptyState tone="danger" title="Couldn't load this run" description={instance.error.message}>
@@ -81,7 +82,7 @@
     </EmptyState>
   {/if}
 {:else if run}
-  <DetailLayout title={run.kind === 'live' ? 'Attached browser' : profileLabel(run)} description={meta} back={{ href: '/history', label: 'History' }} {tabs} bind:tab>
+  <DetailLayout title={run.kind === 'live' ? 'Attached browser' : profileLabel(run)} description={meta} back={{ href: '/runs', label: 'Runs' }} {tabs} bind:tab>
     {#snippet actions()}
       {#if failed}<Badge dot tone={failed.tone}>{failed.label}</Badge>{:else}<Badge>{runResult(run)}</Badge>{/if}
       {#if canRelaunch(run)}<Button variant="primary" onclick={() => relaunch(run)}>Launch again</Button>{/if}
@@ -98,7 +99,7 @@
     {:else if tab === 'captcha'}
       <RunCaptcha {run} />
     {:else if tab === 'files'}
-      <RunFiles {run} />
+      <ArtifactList instanceId={run.id} />
     {:else if tab === 'activity'}
       <RunActivity {run} />
     {:else}

@@ -67,7 +67,7 @@
 <style>
   .warning {
     margin: 0;
-    color: var(--warning-fg);
+    color: var(--warning);
   }
 
   .fields {

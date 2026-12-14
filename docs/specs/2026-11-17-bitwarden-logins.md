@@ -26,7 +26,7 @@ Bitwarden items are linked to Profiles like local credentials, and login checks 
 | brr's own secret sealing (AEAD, key source) | `crates/brr-daemon/src/services/secrets/mod.rs`, `crates/brr-vault/src/lib.rs` |
 | Login checks with `credential_id`, auto re-login | `crates/brr-core/src/model.rs:1044-1055`, `crates/brr-daemon/src/ops/login_checks.rs` |
 | Crypto already approved | `Cargo.toml:54-57` (`sha2`, `aes`, `cbc`); `reqwest`, `zeroize`, `base64` approved |
-| Settings dialog sections | `web/src/lib/settings/sections.ts` |
+| Settings sections | `web/src/lib/settings/sections.ts`, `web/src/lib/settings/fields.ts` |
 | Logins page | `web/src/routes/logins/` |
 
 ### 2.2 Remote facts

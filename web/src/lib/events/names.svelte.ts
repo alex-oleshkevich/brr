@@ -1,4 +1,5 @@
 import { ApiError, api, unwrap } from '$lib/api/client';
+import { dataOf, refOf } from './data';
 import { events } from '$lib/api/events.svelte';
 
 type Kind = 'instance' | 'profile' | 'tab' | 'client';
@@ -19,7 +20,7 @@ const fetchers: Record<Kind, (id: string) => Promise<string | null | undefined>>
   // There is no client lookup; the label is in the event that announced it.
   client: async (id) => {
     const { events } = await unwrap(api.GET('/v1/events', { params: { query: { subject: `client:${id}`, kinds: 'client.created', limit: 1 } } }));
-    return (events[0]?.data as { label?: string } | undefined)?.label;
+    return events[0] ? dataOf(events[0], 'client.created')?.label : undefined;
   },
 };
 
@@ -30,7 +31,7 @@ class Names {
 
   constructor() {
     // A renamed profile must not keep its old name until the page reloads.
-    events.on(['profile.updated'], (e) => this.forget(`profile:${(e.data as { profile_id?: string } | null)?.profile_id}`));
+    events.on(['profile.updated'], (e) => this.forget(`profile:${refOf(e, 'profile_id')}`));
   }
 
   private forget(key: string): void {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dataOf, refOf } from '$lib/events/data';
   import { api, unwrap } from '$lib/api/client';
   import { fetchAll } from '$lib/api/paged.svelte';
   import { liveQuery } from '$lib/api/live.svelte';
@@ -27,13 +28,13 @@
       const byId = new Map(credentials.map((c) => [c.id, c]));
 
       return events.map((e) => {
-        const data = e.data as { credential_id?: string; ok?: boolean } | null;
+        const data = dataOf(e, 'login.performed');
         const credential = data?.credential_id ? byId.get(data.credential_id) : undefined;
 
         return { seq: e.seq, ts: e.ts, ok: Boolean(data?.ok), site: credential?.site ?? 'Deleted login', username: credential?.username ?? '—' };
       });
     },
-    { kinds: ['login.performed'], match: (e) => (e.data as { instance_id?: string } | null)?.instance_id === run.id },
+    { kinds: ['login.performed'], match: (e) => refOf(e, 'instance_id') === run.id },
   );
 
   const columns = [
@@ -52,7 +53,7 @@
   loading={rows.loading}
   error={rows.error}
   onretry={() => rows.reload()}
-  empty={{ icon: 'activity', title: 'No logins', description: 'Logins brr performed in this run appear here.', compact: true }}
+  empty={{ title: 'No logins', description: 'Logins brr performed in this run appear here.', compact: true }}
 >
   {#snippet row(item: Row)}
     <td class="truncate" title={item.site}>{item.site}</td>

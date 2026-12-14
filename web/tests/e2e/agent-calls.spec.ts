@@ -4,7 +4,7 @@ import { expect, ready, test } from './fixtures';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
-const settingsDialog = (page: Page) => page.locator('dialog[open]').filter({ has: page.getByRole('navigation', { name: 'Settings sections' }) });
+const toolsPage = (page: Page) => page.locator('main');
 
 async function axe(page: Page) {
   const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -12,7 +12,7 @@ async function axe(page: Page) {
 }
 
 async function save(page: Page) {
-  const bar = settingsDialog(page).getByRole('region', { name: 'Unsaved changes' });
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
   await bar.getByRole('button', { name: 'Save' }).click();
   await expect(bar).toBeHidden();
 }
@@ -23,9 +23,9 @@ test('turning a tool off persists, and Agent calls renders', async ({ page, requ
     const before = (await (await request.get('/v1/settings')).json()) as { settings: { mcp: { disabled_tools: string[] } } };
     original = before.settings.mcp.disabled_tools;
 
-    await page.goto('/?settings=agents');
+    await page.goto('/agents/tools');
     await ready(page);
-    const dialog = settingsDialog(page);
+    const dialog = toolsPage(page);
     const browser = dialog.getByRole('button', { name: /^browser/ });
     if ((await browser.getAttribute('aria-expanded')) === 'false') await browser.click();
     const tool = dialog.getByRole('checkbox', { name: 'evaluate', exact: true });
@@ -39,7 +39,7 @@ test('turning a tool off persists, and Agent calls renders', async ({ page, requ
 
     await page.reload();
     await ready(page);
-    const again = settingsDialog(page);
+    const again = toolsPage(page);
     if ((await again.getByRole('button', { name: /^browser/ }).getAttribute('aria-expanded')) === 'false') {
       await again.getByRole('button', { name: /^browser/ }).click();
     }
@@ -48,9 +48,9 @@ test('turning a tool off persists, and Agent calls renders', async ({ page, requ
     expect(saved.settings.mcp.disabled_tools).toContain('evaluate');
     await axe(page);
 
-    await page.goto('/history?tab=agent-calls');
+    await page.goto('/agent-calls');
     await ready(page);
-    await expect(page.getByRole('tab', { name: 'Agent calls' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { level: 1, name: 'Agent calls' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Agent calls' })).toBeVisible();
     await axe(page);
     expect(pageErrors).toEqual([]);

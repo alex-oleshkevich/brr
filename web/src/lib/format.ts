@@ -1,4 +1,6 @@
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
+// Escape sequences and other control characters, but not tab and newline.
+const CONTROL = /\u001b\[[0-9;?]*[ -/]*[@-~]|[\u0000-\u0008\u000b-\u001f\u007f]/g;
 
 export function bytes(n: number | null): string {
   if (n === null) return '—';
@@ -53,6 +55,12 @@ export function count(n: number): string {
 
 export function usd(micros: number): string {
   return usdFormat.format(micros / 1_000_000);
+}
+
+// Text from pages and remote clients loses its control sequences and is capped before it reaches the DOM.
+export function clip(text: string, max: number): string {
+  const plain = text.replace(CONTROL, '');
+  return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 }
 
 export function shortId(id: string): string {

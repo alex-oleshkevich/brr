@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ApiError, api, unwrap } from '$lib/api/client';
+  import { allExtensions } from '$lib/api/lists';
   import Button from '$lib/ui/Button.svelte';
   import Dialog from '$lib/ui/Dialog.svelte';
   import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -87,8 +88,8 @@
     preview = null;
     error = null;
     loading = true;
-    void unwrap(api.GET('/v1/extensions')).then(
-      (out) => (library = new Map(out.extensions.map((e) => [e.id, e.name]))),
+    void allExtensions().then(
+      (items) => (library = new Map(items.map((e) => [e.id, e.name]))),
       () => {},
     );
     void unwrap(api.POST('/v1/profiles/{profile}/reapply-template', { params: { path: { profile: profileId } }, body: { dry_run: true } }))

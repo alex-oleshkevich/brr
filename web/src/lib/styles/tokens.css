@@ -1,146 +1,132 @@
-/* Inter is not bundled. The fallback borrows its vertical metrics so text sits centred in
-   buttons, inputs and menus whichever system font is used. */
+/* Geist is bundled (latin only). The fallback borrows its vertical metrics so text sits centred in
+   buttons, inputs and menus while the font loads or when a glyph is missing. */
 @font-face {
-  font-family: 'Inter Fallback';
+  font-family: 'Geist Fallback';
   src: local('Helvetica Neue'), local('Arial'), local('Liberation Sans'), local('Nimbus Sans'), local('Helvetica');
   ascent-override: 92%;
   descent-override: 24.2%;
   line-gap-override: 0%;
 }
 
+/* One brand hue (ink teal, 195); neutrals lean toward hue 200. Text is at least 4.5:1 on --bg, state text on its soft fill. */
 :root,
 [data-theme='light'] {
   color-scheme: light;
 
-  --bg: #ffffff;
-  --bg-subtle: #fafafa;
-  --bg-muted: #f4f4f5;
-  --bg-emphasis: #e4e4e7;
-  --surface: #ffffff;
-  --surface-raised: #ffffff;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --border-control: #8b8b94;
-  --segment-selected-bg: #ffffff;
-  --segment-selected-border: transparent;
-  --text: #18181b;
-  --text-secondary: #52525b;
-  --text-tertiary: #6b6b75;
-  --text-disabled: #a1a1aa;
+  --bg: oklch(0.983 0.003 200);
+  --surface: oklch(0.997 0.002 200);
+  --surface-sunken: oklch(0.962 0.004 200);
+  --surface-hover: oklch(0.972 0.005 200);
+  --surface-raised: var(--surface);
+  --border: oklch(0.912 0.006 200);
+  --border-strong: oklch(0.842 0.008 200);
+  --control-border: oklch(0.64 0.008 200);
+  --text: oklch(0.225 0.012 205);
+  --text-muted: oklch(0.47 0.012 205);
+  --text-faint: oklch(0.54 0.01 205);
 
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-fg: #ffffff;
-  --accent-text: #4338ca;
-  --accent-subtle: #eef2ff;
-  --accent-border: #c7d2fe;
-  --focus-ring: #4f46e5;
+  --brand: oklch(0.5 0.085 195);
+  --brand-hover: oklch(0.45 0.085 195);
+  --brand-fg: oklch(0.985 0.006 195);
+  --brand-soft: oklch(0.95 0.022 195);
 
-  --success-fg: #15803d;
-  --success-bg: #f0fdf4;
-  --success-border: #bbf7d0;
-  --success-solid: #16a34a;
-  --warning-fg: #b45309;
-  --warning-bg: #fffbeb;
-  --warning-border: #fde68a;
-  --warning-solid: #d97706;
-  --danger-fg: #b91c1c;
-  --danger-bg: #fef2f2;
-  --danger-border: #fecaca;
-  --danger-solid: #dc2626;
-  --neutral-fg: #3f3f46;
-  --neutral-bg: #f4f4f5;
-  --neutral-border: #e4e4e7;
-  --neutral-solid: #71717a;
+  --success: oklch(0.52 0.12 150);
+  --success-soft: oklch(0.955 0.03 150);
+  --warning: oklch(0.545 0.115 65);
+  --warning-soft: oklch(0.962 0.04 85);
+  --danger: oklch(0.53 0.19 27);
+  --danger-soft: oklch(0.955 0.025 27);
+  --info: oklch(0.52 0.12 250);
+  --info-soft: oklch(0.955 0.02 250);
+  --ring: oklch(0.5 0.085 195 / 0.45);
 
-  --chart-1: #4f46e5;
-  --chart-2: #0d9488;
-  --chart-3: #d97706;
-  --chart-4: #db2777;
+  --chart-1: oklch(0.55 0.09 195);
+  --chart-2: oklch(0.55 0.14 275);
+  --chart-3: oklch(0.72 0.14 75);
+  --chart-4: oklch(0.6 0.15 0);
+  --chart-5: oklch(0.62 0.12 145);
+  --chart-6: oklch(0.62 0.02 220);
+  --chart-fill-opacity: 0.18;
 
-  --danger: #dc2626;
-  --danger-hover: #b91c1c;
-  --overlay: rgba(9, 9, 11, 0.32);
-  --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.05);
-  --shadow-md: 0 1px 3px rgba(9, 9, 11, 0.06), 0 6px 16px rgba(9, 9, 11, 0.08);
-  --shadow-lg: 0 2px 6px rgba(9, 9, 11, 0.06), 0 16px 48px rgba(9, 9, 11, 0.16);
+  --scrim: oklch(0.15 0.01 200 / 0.4);
+  --shadow-1: 0 1px 2px oklch(0.2 0.02 200 / 0.06), 0 8px 24px oklch(0.2 0.02 200 / 0.1);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #09090b;
-  --bg-subtle: #0f0f12;
-  --bg-muted: #1c1c20;
-  --bg-emphasis: #26262b;
-  --surface: #111114;
-  --surface-raised: #18181b;
-  --border: #232328;
-  --border-strong: #2e2e35;
-  --border-control: #6b6b75;
-  --segment-selected-bg: var(--bg-emphasis);
-  --segment-selected-border: var(--border-control);
-  --text: #fafafa;
-  --text-secondary: #a1a1aa;
-  --text-tertiary: #8b8b94;
-  --text-disabled: #52525b;
+  --bg: oklch(0.172 0.008 200);
+  --surface: oklch(0.205 0.009 200);
+  --surface-sunken: oklch(0.152 0.007 200);
+  --surface-hover: oklch(0.235 0.01 200);
+  --surface-raised: var(--surface-hover);
+  --border: oklch(0.285 0.01 200);
+  --border-strong: oklch(0.365 0.012 200);
+  --control-border: oklch(0.52 0.012 200);
+  --text: oklch(0.94 0.006 200);
+  --text-muted: oklch(0.725 0.01 200);
+  --text-faint: oklch(0.63 0.01 200);
 
-  --accent: #5b5bd6;
-  --accent-hover: #6461e6;
-  --accent-fg: #ffffff;
-  --accent-text: #a5b4fc;
-  --accent-subtle: #1e1b4b;
-  --accent-border: #3730a3;
-  --focus-ring: #818cf8;
+  --brand: oklch(0.73 0.09 195);
+  --brand-hover: oklch(0.78 0.09 195);
+  --brand-fg: oklch(0.18 0.02 200);
+  --brand-soft: oklch(0.28 0.035 195);
 
-  --success-fg: #4ade80;
-  --success-bg: #052e16;
-  --success-border: #14532d;
-  --success-solid: #22c55e;
-  --warning-fg: #fbbf24;
-  --warning-bg: #2b1d07;
-  --warning-border: #78350f;
-  --warning-solid: #f59e0b;
-  --danger-fg: #f87171;
-  --danger-bg: #2b0b0b;
-  --danger-border: #7f1d1d;
-  --danger-solid: #ef4444;
-  --neutral-fg: #d4d4d8;
-  --neutral-bg: #1f1f23;
-  --neutral-border: #3f3f46;
-  --neutral-solid: #71717a;
+  --success: oklch(0.76 0.13 150);
+  --success-soft: oklch(0.27 0.04 150);
+  --warning: oklch(0.82 0.12 80);
+  --warning-soft: oklch(0.29 0.045 75);
+  --danger: oklch(0.715 0.16 25);
+  --danger-soft: oklch(0.28 0.05 25);
+  --info: oklch(0.74 0.11 250);
+  --info-soft: oklch(0.27 0.04 250);
+  --ring: oklch(0.73 0.09 195 / 0.5);
 
-  --chart-1: #818cf8;
-  --chart-2: #2dd4bf;
-  --chart-3: #fbbf24;
-  --chart-4: #f472b6;
+  --chart-1: oklch(0.73 0.09 195);
+  --chart-2: oklch(0.72 0.12 275);
+  --chart-3: oklch(0.8 0.13 80);
+  --chart-4: oklch(0.72 0.14 0);
+  --chart-5: oklch(0.75 0.12 145);
+  --chart-6: oklch(0.66 0.02 220);
+  --chart-fill-opacity: 0.3;
 
-  --danger: #dc2626;
-  --danger-hover: #b91c1c;
-  --overlay: rgba(0, 0, 0, 0.6);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 0 0 1px #232328, 0 8px 24px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 0 0 1px #2e2e35, 0 24px 64px rgba(0, 0, 0, 0.6);
+  --scrim: oklch(0.1 0.01 200 / 0.6);
+  /* Dark has no shadows: a raised layer is one step lighter with a strong outline. */
+  --shadow-1: 0 0 0 1px var(--border-strong);
 }
 
 :root {
-  --font-sans: 'Inter', 'Inter Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+  /* A state's border is its own hue faded into the surface: soft panels get a full 1 px edge, never a side stripe. */
+  --brand-border: color-mix(in oklab, var(--brand) 40%, var(--surface));
+  --success-border: color-mix(in oklab, var(--success) 40%, var(--surface));
+  --warning-border: color-mix(in oklab, var(--warning) 40%, var(--surface));
+  --danger-border: color-mix(in oklab, var(--danger) 40%, var(--surface));
+  --info-border: color-mix(in oklab, var(--info) 40%, var(--surface));
+  --danger-hover: color-mix(in oklab, var(--danger) 85%, black);
+  --shadow-2: var(--shadow-1);
 
-  --text-xs-size: 11px;
+  --font-sans: 'Geist Variable', 'Geist Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', 'JetBrains Mono', 'Cascadia Mono', Menlo, Consolas, 'Adwaita Mono', 'DejaVu Sans Mono',
+    'Noto Sans Mono', 'Liberation Mono', monospace;
+
+  --text-xs-size: 12px;
   --text-xs-line: 16px;
-  --text-sm-size: 12px;
-  --text-sm-line: 16px;
-  --text-base-size: 13px;
-  --text-base-line: 20px;
-  --text-md-size: 14px;
-  --text-md-line: 20px;
+  --text-sm-size: 13px;
+  --text-sm-line: 20px;
+  --text-base-size: 14px;
+  --text-base-line: 22px;
+  --text-read-size: 15px;
+  --text-read-line: 24px;
   --text-lg-size: 16px;
   --text-lg-line: 24px;
   --text-xl-size: 20px;
   --text-xl-line: 28px;
-  --text-2xl-size: 28px;
-  --text-2xl-line: 36px;
+  --text-health-size: 22px;
+  --text-health-line: 30px;
+  --text-stat-size: 28px;
+  --text-stat-line: 32px;
+  --text-mono-size: 12.5px;
+  --text-mono-line: 18px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -155,27 +141,48 @@
 
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-full: 9999px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
 
   --control-h-sm: 28px;
-  --control-h-md: 32px;
-  --sidebar-w: 232px;
-  --topbar-h: 48px;
-  --savebar-h: 48px;
-  --content-max: 1200px;
+  --control-h-md: 36px;
   --row-h: 40px;
   --row-h-header: 32px;
-  --dialog-w-sm: 400px;
+  --sidebar-w: 232px;
+  --nav-item-h: 32px;
+  --topbar-h: 52px;
+  --savebar-h: 56px;
+  --gutter: 32px;
+  --content-max: 1440px;
+  --dialog-w-sm: 420px;
   --dialog-w-md: 520px;
   --dialog-w-lg: 680px;
+  --sheet-w: 480px;
+  --sheet-w-wide: 760px;
   --toast-w: 360px;
   --menu-min-w: 180px;
 
   --duration-fast: 120ms;
-  --duration-base: 180ms;
-  --duration-slow: 240ms;
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-base: 160ms;
+  --duration-slow: 220ms;
+  --ease-out: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+  --ease-standard: var(--ease-out);
+}
+
+@media (max-width: 639px) {
+  :root {
+    --control-h-md: 44px;
+    --control-h-sm: 36px;
+    --row-h: 44px;
+    --gutter: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 60ms;
+    --duration-base: 80ms;
+    --duration-slow: 110ms;
+  }
 }

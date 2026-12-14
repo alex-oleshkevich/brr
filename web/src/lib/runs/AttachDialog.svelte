@@ -10,9 +10,15 @@
   let { open = $bindable(false) }: { open?: boolean } = $props();
 
   const modes = [
-    { value: 'cdp', label: 'Debugging address' },
-    { value: 'install', label: 'Installed browser' },
+    { value: 'cdp', label: 'Address' },
+    { value: 'install', label: 'Installed' },
+    { value: 'extension', label: 'Extension' },
   ];
+  const BODIES = {
+    cdp: (value: string) => ({ cdp_url: withScheme(value) }),
+    install: (value: string) => ({ install_name: value }),
+    extension: () => ({ via: 'extension' as const }),
+  };
 
   let mode = $state('cdp');
   let target = $state('');
@@ -44,7 +50,7 @@
     const value = target.trim();
     try {
       const out = await unwrap(
-        api.POST('/v1/instances/attach', { body: mode === 'cdp' ? { cdp_url: withScheme(value) } : { install_name: value } }),
+        api.POST('/v1/instances/attach', { body: BODIES[mode as keyof typeof BODIES](value) }),
       );
       toast.success('Attached to the browser');
       open = false;
@@ -72,13 +78,23 @@
         hint="The address the browser prints when started with --remote-debugging-port."
         autocomplete="off"
       />
-    {:else}
+    {:else if mode === 'install'}
       <Input label="Browser name" bind:value={target} required {error} placeholder="chrome" hint="The name of a browser installed on this machine." autocomplete="off" />
+    {:else}
+      <div class="extension" aria-live="polite">
+        {#if attaching}
+          <p class="waiting"><span class="spinner" aria-hidden="true"></span>Waiting for the extension. In Chrome, click the brr icon, then Allow and connect.</p>
+        {:else}
+          <p>Click Attach, then click the brr icon in Chrome's toolbar and choose Allow and connect within 30 seconds.</p>
+          <p class="muted">Don't have it yet? <a href="/extensions#companion">Get the companion extension</a>.</p>
+        {/if}
+        {#if error}<p class="field-error" role="alert">{error}</p>{/if}
+      </div>
     {/if}
   </form>
   {#snippet footer()}
     <Button onclick={() => (open = false)}>Cancel</Button>
-    <Button variant="primary" type="submit" loading={attaching} disabled={!target.trim()} form="attach-form">Attach</Button>
+    <Button variant="primary" type="submit" loading={attaching} disabled={mode !== 'extension' && !target.trim()} form="attach-form">Attach</Button>
   {/snippet}
 </Dialog>
 
@@ -87,5 +103,42 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+  }
+
+  .extension {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .muted {
+    color: var(--text-muted);
+    font-size: var(--text-sm-size);
+  }
+
+  .muted a {
+    text-decoration: underline;
+  }
+
+  .waiting {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .spinner {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border-strong);
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 </style>

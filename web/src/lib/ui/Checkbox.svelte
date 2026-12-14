@@ -29,7 +29,7 @@
     width: 16px;
     height: 16px;
     margin: 0;
-    accent-color: var(--accent);
+    accent-color: var(--brand);
     cursor: pointer;
   }
 
@@ -39,7 +39,7 @@
 
   input:disabled,
   input:disabled + label {
-    color: var(--text-disabled);
+    color: var(--text-faint);
     cursor: not-allowed;
   }
 

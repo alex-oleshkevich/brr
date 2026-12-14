@@ -107,7 +107,7 @@
     right: var(--space-3);
     display: flex;
     transform: translateY(-50%);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     pointer-events: none;
   }
 </style>

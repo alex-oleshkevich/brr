@@ -86,8 +86,8 @@
     background: var(--surface-raised);
     color: var(--text);
     border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
     opacity: 0;
     transform: scale(0.98);
     transition:
@@ -108,7 +108,7 @@
   }
 
   dialog::backdrop {
-    background: var(--overlay);
+    background: var(--scrim);
     transition: opacity var(--duration-base) var(--ease-standard);
   }
 
@@ -148,7 +148,7 @@
 
   p {
     margin-top: var(--space-1);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .body {

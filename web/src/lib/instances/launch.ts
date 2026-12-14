@@ -1,5 +1,6 @@
 import { goto } from '$app/navigation';
 import { ApiError, api, unwrap } from '$lib/api/client';
+import { allInstances } from '$lib/api/lists';
 import { ACTIVE_STATES } from '$lib/state';
 import { toast } from '$lib/ui/toast.svelte';
 import { settingsHref } from '$lib/settings/sections';
@@ -34,9 +35,9 @@ async function failureToast(error: unknown, name: string) {
   if (error.code === 'CapExceeded') {
     const [limits, active] = await Promise.all([
       unwrap(api.GET('/v1/limits')).catch(() => null),
-      unwrap(api.GET('/v1/instances', { params: { query: { state: ACTIVE_STATES.join(','), limit: 200 } } })).catch(() => null),
+      allInstances({ state: ACTIVE_STATES.join(',') }).catch(() => null),
     ]);
-    const atMax = limits && active && active.instances.length >= limits.max_instances;
+    const atMax = limits && active && active.length >= limits.max_instances;
     const description = atMax
       ? `Max browsers (${limits.max_instances}) reached. Stop a running browser or raise the limit in Capacity.`
       : `${error.message} Check the limits in Capacity.`;

@@ -92,7 +92,7 @@
     margin-right: var(--space-3);
     padding: var(--space-1) var(--space-3);
     background: var(--surface);
-    border: 1px solid var(--border-control);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-md);
     font: inherit;
     cursor: pointer;

@@ -4,6 +4,10 @@ Status: draft for review (2026-11-16, revision 2). Extends §21 of
 `2026-11-12-browser-manager-requirements.md`; once accepted, §21 and `GLOSSARY.md` are updated to
 match in the same change (bead `brr-2ij.9`).
 
+Superseded in part (2026-12-13): the nav, the route list and the Settings dialog below were replaced
+by the grouped sidebar, the `/settings` pages and the routes in §21 of the requirements. §3 words and
+§6 confirmations still hold.
+
 ## 1. Problem
 
 The current UI is complete in features but hard to use for someone new to brr:

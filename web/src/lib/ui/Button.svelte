@@ -9,6 +9,10 @@
     size?: 'sm' | 'md';
     type?: 'button' | 'submit';
     href?: string;
+    // Link attributes, used only with href.
+    download?: boolean | string;
+    target?: string;
+    rel?: string;
     disabled?: boolean;
     loading?: boolean;
     icon?: IconName;
@@ -109,39 +113,37 @@
   }
 
   .btn-primary {
-    background: var(--accent);
-    color: var(--accent-fg);
-    box-shadow: var(--shadow-sm);
+    background: var(--brand);
+    color: var(--brand-fg);
   }
 
   .btn-primary:hover {
-    background: var(--accent-hover);
+    background: var(--brand-hover);
   }
 
   .btn-secondary {
     background: var(--surface);
     color: var(--text);
-    border-color: var(--border-strong);
-    box-shadow: var(--shadow-sm);
+    border-color: var(--control-border);
   }
 
   .btn-secondary:hover {
-    background: var(--bg-muted);
+    background: var(--surface-hover);
   }
 
   .btn-ghost {
     background: transparent;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .btn-ghost:hover {
-    background: var(--bg-muted);
+    background: var(--surface-hover);
     color: var(--text);
   }
 
   .btn-danger {
     background: var(--danger);
-    color: #fff;
+    color: var(--brand-fg);
   }
 
   .btn-danger:hover {
@@ -150,7 +152,7 @@
 
   .btn-secondary:active:not(:disabled, [aria-disabled='true']),
   .btn-ghost:active:not(:disabled, [aria-disabled='true']) {
-    background: var(--bg-emphasis);
+    background: var(--border-strong);
   }
 
   .btn:disabled,
@@ -162,9 +164,9 @@
   /* Opacity alone dissolves a filled button into the dark background; a visible boundary and a readable label keep it findable. */
   :is(.btn-primary, .btn-secondary, .btn-danger):disabled {
     opacity: 1;
-    background: var(--bg-muted);
-    color: var(--text-tertiary);
-    border-color: var(--border-control);
+    background: var(--surface-hover);
+    color: var(--text-muted);
+    border-color: var(--border-strong);
     box-shadow: none;
   }
 

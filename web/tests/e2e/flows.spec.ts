@@ -120,7 +120,7 @@ test('reloading the page keeps the tab you took over, and the activity still say
   await expect(page.getByRole('button', { name: `Hand back to ${AGENT_LABEL}` })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('brr.ui-client'))).toBe(uiClient);
 
-  await page.goto(`/history?tab=activity&instance=${instanceId}`);
+  await page.goto(`/events?instance=${instanceId}`);
   await ready(page);
   const activity = page.getByRole('table', { name: 'Activity' });
   await expect(activity.getByText('You took over a tab').first()).toBeVisible();
@@ -183,7 +183,7 @@ test('stop: a persistent browser says its data is kept; Stop spins only after co
 });
 
 test('a busy Save button keeps keyboard focus and ignores a second activation', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=resources');
+  await page.goto('/settings/lifecycle');
   await ready(page);
 
   let saves = 0;
@@ -194,7 +194,7 @@ test('a busy Save button keeps keyboard focus and ignores a second activation', 
     return route.fallback();
   });
 
-  const dialog = page.locator('dialog[open]').filter({ has: page.getByRole('navigation', { name: 'Settings sections' }) });
+  const dialog = page.locator('main');
   const field = dialog.getByLabel('Close an idle tab after (min)');
   await field.fill(String(Number(await field.inputValue()) + 1));
   const save = dialog.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save' });
@@ -226,26 +226,24 @@ test('unsaved-changes guard: a clean editor lets the page unload, a dirty one as
   expect(pageErrors).toEqual([]);
 });
 
-test('captcha settings warn before closing with unsaved edits', async ({ page, pageErrors }) => {
-  await page.goto('/?settings=captcha');
+test('captcha settings warn before leaving with unsaved edits', async ({ page, pageErrors }) => {
+  await page.goto('/settings/captcha');
   await ready(page);
 
   await page.getByLabel('Daily solve limit').fill('7');
-  await page.keyboard.press('Escape');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Overview' }).click();
   const guard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
   await expect(guard).toBeVisible();
   await guard.getByRole('button', { name: 'Discard' }).click();
-  await expect(page.getByRole('dialog', { name: 'Captcha' })).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
   expect(pageErrors).toEqual([]);
 });
 
-test('history files: the tab explains where agent files come from', async ({ page, pageErrors }) => {
-  await page.goto('/history?tab=files');
+test('files: the page explains where agent files come from', async ({ page, pageErrors }) => {
+  await page.goto('/files');
   await ready(page);
 
-  await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Files' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { level: 1, name: 'Files' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Profile' })).toBeVisible();
   await expect(page.getByText('Agents save screenshots, PDFs and recordings here')).toBeVisible();
   expect(pageErrors).toEqual([]);
@@ -458,8 +456,8 @@ test('first-user flow: Template with a proxy and an extension, Profile, launch, 
     await page.getByRole('dialog', { name: /^Stop / }).getByRole('button', { name: 'Stop browser' }).click();
     await expect(page).toHaveURL(/\/history\/[0-9A-Z]{26}$/);
 
-    // History: the run lists with its Template, and its tabs show what it ran with.
-    await page.goto('/history');
+    // Runs: the run lists with its Template, and its tabs show what it ran with.
+    await page.goto('/runs');
     await ready(page);
     const row = page.getByRole('table', { name: 'Runs' }).getByRole('row', { name: new RegExp(FLOW_PROFILE) }).first();
     await expect(row).toContainText(FLOW_TEMPLATE);

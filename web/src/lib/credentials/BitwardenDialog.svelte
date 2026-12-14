@@ -148,11 +148,11 @@
 
   .item:hover,
   .item.picked {
-    background: var(--bg-muted);
+    background: var(--surface-hover);
   }
 
   .item:has(input:focus-visible) {
-    outline: 2px solid var(--focus-ring, var(--accent));
+    outline: 2px solid var(--ring, var(--brand));
     outline-offset: 1px;
   }
 
@@ -169,7 +169,7 @@
 
   .meta {
     overflow: hidden;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -11,7 +11,7 @@
 
   // While the daemon is unreachable a green or blue dot is the last thing it said, not the current state.
   const stale = $derived(events.status === 'reconnecting' && (tone === 'success' || tone === 'accent'));
-  const solid = $derived(tone === 'accent' ? 'var(--accent)' : `var(--${tone}-solid)`);
+  const solid = $derived(tone === 'accent' ? 'var(--brand)' : tone === 'neutral' ? 'var(--text-faint)' : `var(--${tone})`);
 </script>
 
 <span class="status">
@@ -35,7 +35,7 @@
   .label {
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .stale {

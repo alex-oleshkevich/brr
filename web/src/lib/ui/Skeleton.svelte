@@ -9,26 +9,34 @@
 <span class="skeleton" aria-hidden="true" style:width style:height style:border-radius={radius}></span>
 
 <style>
+  /* Hidden for the first 150 ms so a fast load never flashes a placeholder. */
   .skeleton {
     display: block;
-    background-color: var(--bg-muted);
-    background-image: linear-gradient(
-      90deg,
-      transparent,
-      color-mix(in srgb, var(--bg-emphasis) 60%, transparent),
-      transparent
-    );
-    background-size: 200% 100%;
-    background-repeat: no-repeat;
-    animation: shimmer 1.4s linear infinite;
+    background: var(--surface-sunken);
+    opacity: 0;
+    animation:
+      appear 1ms linear 150ms forwards,
+      pulse 1.4s ease-in-out 150ms infinite alternate;
   }
 
-  @keyframes shimmer {
+  @keyframes appear {
+    to {
+      opacity: 0.6;
+    }
+  }
+
+  @keyframes pulse {
     from {
-      background-position: 200% 0;
+      opacity: 0.6;
     }
     to {
-      background-position: -200% 0;
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton {
+      animation: appear 1ms linear 150ms forwards;
     }
   }
 </style>

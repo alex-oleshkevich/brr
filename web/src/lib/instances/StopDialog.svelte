@@ -83,6 +83,6 @@
 <style>
   .others {
     margin: 0;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 </style>

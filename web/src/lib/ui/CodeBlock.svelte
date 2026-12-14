@@ -2,7 +2,7 @@
   import { toast } from './toast.svelte';
   import Button from './Button.svelte';
 
-  let { code, label, maxHeight = '320px' }: { code: string; label: string; maxHeight?: string } = $props();
+  let { code, label, maxHeight = '320px', wrap = false }: { code: string; label: string; maxHeight?: string; wrap?: boolean } = $props();
 
   const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard;
 
@@ -14,7 +14,7 @@
 
 <div class="block">
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <pre tabindex="0" aria-label={label} style:max-height={maxHeight}><code>{code}</code></pre>
+  <pre tabindex="0" aria-label={label} style:max-height={maxHeight} class:wrap><code>{code}</code></pre>
   {#if canCopy}
     <div class="copy"><Button variant="ghost" size="sm" iconOnly icon="copy" aria-label="Copy {label}" onclick={copy} /></div>
   {/if}
@@ -29,7 +29,7 @@
     margin: 0;
     padding: var(--space-3) var(--space-4);
     overflow: auto;
-    background: var(--bg-subtle);
+    background: var(--surface-sunken);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
   }
@@ -40,6 +40,11 @@
     font-size: var(--text-sm-size);
     line-height: 18px;
     white-space: pre;
+  }
+
+  .wrap code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .copy {

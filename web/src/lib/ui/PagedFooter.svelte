@@ -15,7 +15,7 @@
 <style>
   p {
     margin: 0;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
   }
 </style>

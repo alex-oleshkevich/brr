@@ -118,13 +118,18 @@ class Capacity {
     this.usageQuery?.reload();
   }
 
+  // Admission and the reaper act on free RAM and load only in adaptive mode; a pressure event counts for a minute.
+  get lowMemory(): boolean {
+    const { info, limits } = this;
+    const below = limits?.mode === 'adaptive' && info !== undefined && info.mem_available_mb < limits.adaptive.min_free_ram_mb;
+    return below || clock.now - this.lastPressureAt < PRESSURE_WINDOW_MS;
+  }
+
   get pressure(): Pressure {
     const { info, limits } = this;
-    // Admission and the reaper act on free RAM and load only in adaptive mode.
     const adaptive = limits?.mode === 'adaptive';
-    const memory = (adaptive && info && info.mem_available_mb < limits.adaptive.min_free_ram_mb) || clock.now - this.lastPressureAt < PRESSURE_WINDOW_MS;
 
-    if (memory) return { state: 'pressure', text: 'Low memory · new browsers wait' };
+    if (this.lowMemory) return { state: 'pressure', text: 'Low memory · new browsers wait' };
     if (adaptive && info && info.load_per_core > limits.adaptive.max_load_per_core) return { state: 'pressure', text: 'High load · new browsers wait' };
 
     const { tabs } = this;

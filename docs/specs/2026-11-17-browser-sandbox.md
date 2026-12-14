@@ -41,7 +41,7 @@ Motivation: on ssh.aresa.me Chromium's own sandbox cannot start (`No usable sand
 | Paths | `crates/brr-core/src/paths/mod.rs` |
 | Settings | `crates/brr-core/src/settings/mod.rs` |
 | Doctor | `crates/brr-daemon/src/services/doctor/mod.rs` |
-| Settings dialog | `web/src/lib/settings/sections.ts`, `web/src/lib/settings/sections/*.svelte` |
+| Settings pages | `web/src/lib/settings/sections.ts`, `web/src/lib/settings/fields.ts` |
 
 ### 3.2 Remote facts
 

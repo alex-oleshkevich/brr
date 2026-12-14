@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dataOf, refOf } from '$lib/events/data';
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -9,7 +10,7 @@
   import { clock } from '$lib/clock.svelte';
   import { KINDS } from '$lib/events/kinds';
   import Skeleton from '$lib/ui/Skeleton.svelte';
-  import { absolute, bytes, relative } from '$lib/format';
+  import { absolute, relative } from '$lib/format';
   import { confirm } from '$lib/ui/confirm.svelte';
   import { toast } from '$lib/ui/toast.svelte';
   import { buildLabel } from '$lib/builds/labels';
@@ -19,23 +20,26 @@
   import NewTabDialog from '$lib/instances/NewTabDialog.svelte';
   import StopDialog from '$lib/instances/StopDialog.svelte';
   import PromoteDialog from '$lib/instances/PromoteDialog.svelte';
+  import LeasesPanel from '$lib/instances/LeasesPanel.svelte';
   import TabsTable from '$lib/instances/TabsTable.svelte';
+  import TabSheet from '$lib/tools/TabSheet.svelte';
+  import { urlState } from '$lib/list.svelte';
   import Timeline from '$lib/instances/Timeline.svelte';
   import Badge from '$lib/ui/Badge.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Card from '$lib/ui/Card.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
   import DetailLayout from '$lib/ui/DetailLayout.svelte';
+  import ArtifactList from '$lib/runs/ArtifactList.svelte';
   import RunSummary from '$lib/runs/RunSummary.svelte';
   import { isFinal } from '$lib/runs/runs';
   import Menu from '$lib/ui/Menu.svelte';
   import StateBadge from '$lib/ui/StateBadge.svelte';
 
   const TIMELINE_LIMIT = 50;
-  const FILES_LIMIT = 50;
   const instanceId = $derived(page.params.id ?? '');
   const forThisInstance = (e: BrrEvent) =>
-    (e.data as { instance_id?: string } | null)?.instance_id === instanceId || (e.subject.type === 'instance' && e.subject.id === instanceId);
+    refOf(e, 'instance_id') === instanceId || (e.subject.type === 'instance' && e.subject.id === instanceId);
 
   const instance = liveQuery(() => unwrap(api.GET('/v1/instances/{instance_id}', { params: { path: { instance_id: instanceId } } })), {
     kinds: ['instance.*'],
@@ -47,15 +51,13 @@
     // lease.* covers Held by, which changes without a tab event.
     { kinds: ['tab.*', 'lease.*'], match: forThisInstance },
   );
-  const files = liveQuery(
-    async () => (await unwrap(api.GET('/v1/artifacts', { params: { query: { instance_id: instanceId, limit: FILES_LIMIT } } }))).artifacts,
-    { kinds: ['artifact.*', 'download.completed'], match: forThisInstance },
-  );
   // The timeline appends from the feed and refetches only on resync, so a busy Instance does not flood the daemon.
   const history = liveQuery(
     async () => (await unwrap(api.GET('/v1/events', { params: { query: { instance_id: instanceId, order: 'desc', limit: TIMELINE_LIMIT } } }))).events,
     { kinds: [] },
   );
+
+  const tools = urlState({ inspect: '', tool: 'capture' });
 
   let timeline = $state<BrrEvent[]>([]);
   let promoting = $state(false);
@@ -102,10 +104,10 @@
     { kinds: ['tab.awaiting_human'], match: forThisInstance },
   );
   const awaiting = $derived.by(() => {
-    const mark = (awaitingMarks.data ?? []).find((e) => (e.data as { tab_id?: string } | null)?.tab_id === selectedTab?.id);
-    const data = mark?.data as { reason?: string; deadline?: number } | undefined;
+    const mark = (awaitingMarks.data ?? []).find((e) => refOf(e, 'tab_id') === selectedTab?.id);
+    const data = mark ? dataOf(mark, 'tab.awaiting_human') : null;
 
-    return data ? { reason: data.reason ?? 'human', deadline: data.deadline ?? null } : null;
+    return data ? { reason: data.reason, deadline: data.deadline } : null;
   });
 
   const ended = $derived(inst ? hasEnded(inst) || inst.state === 'crashed' : false);
@@ -154,12 +156,6 @@
     }
   }
 
-  async function copyPath(path: string) {
-    await navigator.clipboard.writeText(path);
-    toast.success('Copied');
-  }
-
-  const artifactName = (a: { filename: string; kind: string }) => a.filename || a.kind;
 </script>
 
 {#snippet runDetails()}
@@ -172,7 +168,7 @@
 {/snippet}
 
 {#if instance.loading}
-  <DetailLayout title="Browser" back={{ href: '/browsers', label: 'Running' }}>
+  <DetailLayout title="Browser" back={{ href: '/browsers', label: 'Browsers' }}>
   <div class="stack" aria-busy="true">
     <Card title="Live view">
       <div class="skeletons">
@@ -200,7 +196,7 @@
   <DetailLayout
     title={inst.kind === 'live' ? 'Browser' : profileLabel(inst)}
     description={meta}
-    back={{ href: '/browsers', label: 'Running' }}
+    back={{ href: '/browsers', label: 'Browsers' }}
     side={sideOpen ? runDetails : undefined}
   >
     {#snippet actions()}
@@ -228,12 +224,6 @@
           {inst.end_reason ? endReason(inst.end_reason) : 'It is no longer running.'}{inst.ended_at ? ` · ${absolute(inst.ended_at)}` : ''}
         </p>
         {#if inst.error}<p class="error">{plainError(inst.error)}</p>{/if}
-        {#if inst.log_path}
-          <p class="log">
-            Browser log: <code>{inst.log_path}</code>
-            <Button variant="ghost" size="sm" iconOnly icon="copy" aria-label="Copy browser log path" onclick={() => copyPath(inst.log_path!)} />
-          </p>
-        {/if}
       </Card>
     {:else}
       <LivePanel
@@ -254,32 +244,24 @@
           onretry={() => tabs.reload()}
           selected={selectedTab?.id}
           onchange={() => tabs.reload()}
+          oninspect={(tab) => (tools.inspect = tab.id)}
         />
       </Card>
     {/if}
 
-    <Card title="Files" id="files" flush={(files.data?.length ?? 0) > 0}>
-      {#snippet actions()}<Button variant="ghost" size="sm" href="/history?tab=files&browser={instanceId}">All files</Button>{/snippet}
-      {#if files.error}
-        <EmptyState tone="danger" title="Couldn't load files" description={files.error.message}>
-          {#snippet action()}<Button onclick={() => files.reload()}>Retry</Button>{/snippet}
-        </EmptyState>
-      {:else if !files.loading && (files.data?.length ?? 0) === 0}
-        <p class="none">No files yet. Screenshots, PDFs and downloads from this browser appear here.</p>
-      {:else}
-        <ul class="files">
-          {#each files.data ?? [] as file (file.id)}
-            <li>
-              <a href="/v1/artifacts/{file.id}/content" target="_blank" rel="noopener">{artifactName(file)}</a>
-              <span class="size">{bytes(file.size_bytes)} · {relative(file.created_at, clock.now)}</span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
+    {#if !ended}
+      <Card title="Leases and clients" id="leases" flush>
+        <LeasesPanel {instanceId} tabs={tabs.data} />
+      </Card>
+    {/if}
+
+    <Card title="Files" id="files" flush>
+      {#snippet actions()}<Button variant="ghost" size="sm" href="/files?browser={instanceId}">All files</Button>{/snippet}
+      <ArtifactList {instanceId} />
     </Card>
 
     <Card title="Activity">
-      {#snippet actions()}<Button variant="ghost" size="sm" href="/history?tab=activity&instance={instanceId}">View all activity</Button>{/snippet}
+      {#snippet actions()}<Button variant="ghost" size="sm" href="/events?instance={instanceId}">View all activity</Button>{/snippet}
       <Timeline events={timeline} loading={history.loading} error={history.error} onretry={() => history.reload()} />
     </Card>
   </div>
@@ -288,6 +270,13 @@
   <StopDialog bind:open={stopOpen} instance={inst} tabCount={openTabs.length} onpromoted={() => instance.reload()} />
   <ConnectDialog bind:open={connecting} instance={inst} />
   <NewTabDialog bind:open={newTab} instanceId={inst.id} />
+  <TabSheet
+    open={tools.inspect !== '' && tabs.data !== undefined}
+    bind:tool={tools.tool}
+    tab={openTabs.find((t) => t.id === tools.inspect)}
+    instanceId={inst.id}
+    onclose={() => (tools.inspect = '')}
+  />
   </DetailLayout>
 {/if}
 
@@ -305,50 +294,13 @@
     padding: var(--space-5);
   }
 
-  .ended,
-  .none {
-    color: var(--text-secondary);
+  .ended {
+    color: var(--text-muted);
   }
 
   .error {
     margin-top: var(--space-2);
-    color: var(--danger-fg);
-  }
-
-  .log {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-2);
-    min-width: 0;
-  }
-
-  .log code {
-    overflow-wrap: anywhere;
-  }
-
-  .files {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .files li {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-3) var(--space-5);
-    border-top: 1px solid var(--border);
-  }
-
-  .files li:first-child {
-    border-top: 0;
-  }
-
-  .size {
-    color: var(--text-tertiary);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    color: var(--danger);
   }
 
   .details {
@@ -359,7 +311,7 @@
 
   .details h2 {
     margin-bottom: var(--space-3);
-    font-size: var(--text-md-size);
+    font-size: var(--text-lg-size);
     font-weight: 600;
   }
 </style>

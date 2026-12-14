@@ -18,7 +18,7 @@ head -c 32 /dev/urandom | basenc --base64url | tr -d = > ~/.config/brr/operator.
 chmod 600 ~/.config/brr/operator.key
 ```
 
-and restart the daemon. Every TCP request then needs `Authorization: Bearer <operator key>`, the web UI's sign-in cookie, or an OAuth token an MCP client got after you approved it; the unix socket still needs nothing. Set `server.public_url` (for example `https://brr.example.com`) to the address clients use: brr serves OAuth only when it is https or this machine, and refuses to start with a public URL but no key. Changing the key signs every browser out and revokes every OAuth grant. Settings › Agents lists and revokes grants.
+and restart the daemon. Every TCP request then needs `Authorization: Bearer <operator key>`, the web UI's sign-in cookie, or an OAuth token an MCP client got after you approved it; the unix socket still needs nothing. Set `server.public_url` (for example `https://brr.example.com`) to the address clients use: brr serves OAuth only when it is https or this machine, and refuses to start with a public URL but no key. Changing the key signs every browser out and revokes every OAuth grant. Agents › Clients & access lists and revokes grants.
 
 The companion extension's relay (`/v1/extension-relay`) accepts only an extension `Origin`, so a web page cannot pose as the extension and receive an agent's browser traffic. With an operator key it accepts only `chrome-extension://<server.extension_id>` over TCP.
 

@@ -10,7 +10,7 @@
 
   async function copy(item: Item) {
     await navigator.clipboard.writeText(String(item.value));
-    toast.success('Copied');
+    toast.success(`${item.label} copied`);
   }
 </script>
 
@@ -20,14 +20,14 @@
       <dt>{item.label}</dt>
       <dd>
         {#if item.value === null}
-          <span class="none">—</span>
+          <span class="none">None</span>
         {:else if item.href}
           <a class:mono={item.mono} href={item.href}>{item.value}</a>
         {:else}
           <span class:mono={item.mono} class:danger={item.tone === 'danger'}>{item.value}</span>
         {/if}
         {#if item.copy && canCopy && item.value !== null}
-          <Button variant="ghost" size="sm" iconOnly icon="copy" aria-label="Copy {item.label}" onclick={() => copy(item)} />
+          <span class="copy"><Button variant="ghost" size="sm" iconOnly icon="copy" aria-label="Copy {item.label}" onclick={() => copy(item)} /></span>
         {/if}
       </dd>
     </div>
@@ -41,7 +41,7 @@
 
   .row {
     display: grid;
-    grid-template-columns: var(--kv-label, 140px) minmax(0, 1fr);
+    grid-template-columns: var(--kv-label, 160px) minmax(0, 1fr);
     gap: var(--space-4);
     align-items: center;
     min-height: var(--space-12);
@@ -74,7 +74,7 @@
   }
 
   dt {
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   dd {
@@ -87,11 +87,29 @@
   }
 
   .none {
-    color: var(--text-tertiary);
+    color: var(--text-muted);
+  }
+
+  /* Ids copy from a button that shows on hover or keyboard focus; touch screens always show it. */
+  .copy {
+    display: flex;
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+
+  .row:hover .copy,
+  .row:focus-within .copy {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .copy {
+      opacity: 1;
+    }
   }
 
   .danger {
-    color: var(--danger-fg);
+    color: var(--danger);
   }
 
   .mono {

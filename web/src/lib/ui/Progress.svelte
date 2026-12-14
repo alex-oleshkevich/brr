@@ -26,7 +26,7 @@
   <div
     class="bar"
     class:progress-indeterminate={percent === null}
-    style:background={tone === 'accent' ? 'var(--accent)' : `var(--${tone}-solid)`}
+    style:background={tone === 'accent' ? 'var(--brand)' : `var(--${tone})`}
     style:width={percent === null ? undefined : `${percent}%`}
   ></div>
 </div>
@@ -36,7 +36,7 @@
     height: 4px;
     overflow: hidden;
     border-radius: var(--radius-full);
-    background: var(--bg-muted);
+    background: var(--surface-hover);
   }
 
   .track.md {

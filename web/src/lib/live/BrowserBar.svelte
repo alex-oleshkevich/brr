@@ -42,8 +42,8 @@
 </script>
 
 <form class="bar" role="search" aria-label="Browser bar" onsubmit={(e) => (e.preventDefault(), void move('go'))}>
-  <Button size="sm" variant="ghost" aria-label="Back" disabled={!enabled} loading={busy === 'back'} onclick={() => move('back')}>←</Button>
-  <Button size="sm" variant="ghost" aria-label="Forward" disabled={!enabled} loading={busy === 'forward'} onclick={() => move('forward')}>→</Button>
+  <Button size="sm" variant="ghost" iconOnly icon="arrow-left" aria-label="Back" disabled={!enabled} loading={busy === 'back'} onclick={() => move('back')} />
+  <Button size="sm" variant="ghost" iconOnly icon="arrow-right" aria-label="Forward" disabled={!enabled} loading={busy === 'forward'} onclick={() => move('forward')} />
   <Button size="sm" variant="ghost" iconOnly icon="refresh" aria-label="Reload" disabled={!enabled} loading={busy === 'reload'} onclick={() => move('reload')} />
   <div class="address" onfocusin={() => (editing = true)} onfocusout={() => (editing = false)}>
     <Input
@@ -59,9 +59,10 @@
 </form>
 
 <style>
+  /* Narrower than this, the bar takes its own line and the buttons beside it wrap below. */
   .bar {
     display: flex;
-    flex: 1;
+    flex: 1 1 320px;
     min-width: 0;
     align-items: center;
     gap: var(--space-1);

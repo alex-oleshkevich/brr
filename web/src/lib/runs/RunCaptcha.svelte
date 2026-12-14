@@ -50,7 +50,7 @@
   loading={solves.loading}
   error={solves.error}
   onretry={() => solves.reload()}
-  empty={{ icon: 'activity', title: 'No captchas', description: 'Captchas met in this run appear here.', compact: true }}
+  empty={{ title: 'No captchas', description: 'Captchas met in this run appear here.', compact: true }}
   footer={solves.data?.length ? totalFooter : undefined}
 >
   {#snippet row(item: Solve)}

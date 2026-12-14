@@ -3,6 +3,9 @@
   import Icon, { type IconName } from './Icon.svelte';
   import { toast, type ToastItem } from './toast.svelte';
 
+  const SUCCESS_MS = 4000;
+  const NOTICE_MS = 6000;
+
   const icons: Record<ToastItem['tone'], IconName> = {
     neutral: 'info',
     success: 'circle-check',
@@ -23,7 +26,9 @@
   });
 
   function expire(node: HTMLElement, item: ToastItem) {
-    let remaining = item.timeoutMs ?? (item.tone === 'danger' ? 8000 : 5000);
+    // An error stays until dismissed: it may hold the only copy of the daemon's message.
+    if (item.tone === 'danger' && item.timeoutMs === undefined) return {};
+    let remaining = item.timeoutMs ?? (item.tone === 'success' ? SUCCESS_MS : NOTICE_MS);
     let started = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -70,9 +75,10 @@
 </section>
 
 <style>
+  /* Above the sticky SaveBar, so a toast never covers Save. Bottom right on a desktop, centered on a phone. */
   .region {
     position: fixed;
-    inset: auto var(--space-4) calc(var(--space-4) + var(--savebar-h) + var(--space-4)) var(--space-4);
+    inset: auto var(--space-6) calc(var(--space-4) + var(--savebar-h) + var(--space-4)) auto;
     margin: 0;
     padding: 0;
     border: 0;
@@ -82,10 +88,17 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    width: 420px;
+    width: var(--toast-w);
     max-width: calc(100vw - var(--space-8));
-    margin-inline: auto;
     pointer-events: none;
+  }
+
+  @media (max-width: 639px) {
+    .region {
+      inset-inline: var(--space-4);
+      width: auto;
+      margin-inline: auto;
+    }
   }
 
   .region:not(:popover-open) {
@@ -96,11 +109,11 @@
     display: flex;
     align-items: flex-start;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
     background: var(--surface-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-md);
+    box-shadow: var(--shadow-1);
     pointer-events: auto;
     transition:
       opacity var(--duration-base) var(--ease-out),
@@ -116,23 +129,23 @@
 
   .icon {
     display: flex;
-    margin-top: 2px;
+    margin-top: 6px;
   }
 
   .tone-neutral {
-    color: var(--neutral-solid);
+    color: var(--text-faint);
   }
 
   .tone-success {
-    color: var(--success-solid);
+    color: var(--success);
   }
 
   .tone-warning {
-    color: var(--warning-solid);
+    color: var(--warning);
   }
 
   .tone-danger {
-    color: var(--danger-solid);
+    color: var(--danger);
   }
 
   .text {
@@ -141,11 +154,14 @@
   }
 
   .title {
+    font-size: var(--text-sm-size);
+    line-height: var(--text-sm-line);
     font-weight: 500;
+    padding-top: 4px;
   }
 
   .description {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-sm-size);
     line-height: var(--text-sm-line);
   }

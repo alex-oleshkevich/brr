@@ -1,15 +1,13 @@
 <script lang="ts">
   import { api, unwrap } from '$lib/api/client';
+  import { allCredentials } from '$lib/api/lists';
   import type { components } from '$lib/api/schema';
   import { bytes } from '$lib/format';
   import Button from '$lib/ui/Button.svelte';
   import Dialog from '$lib/ui/Dialog.svelte';
   import { toast } from '$lib/ui/toast.svelte';
-  import { settingsHref } from '$lib/settings/sections';
 
   type Profile = components['schemas']['Profile'];
-
-  const CREDENTIALS_PAGE = 500;
 
   let { open = $bindable(false), profile, ondeleted }: { open?: boolean; profile: Profile | null; ondeleted: () => void } = $props();
 
@@ -28,8 +26,8 @@
     void Promise.all([
       unwrap(api.GET('/v1/storage/usage')).then((out) => (size = out.profiles.find((u) => u.profile_id === id)?.bytes ?? 0)),
       unwrap(api.GET('/v1/profiles/{profile}/backups', { params: { path: { profile: id } } })).then((out) => (backups = out.backups.length)),
-      unwrap(api.GET('/v1/credentials', { params: { query: { limit: CREDENTIALS_PAGE } } })).then(
-        (out) => (logins = out.credentials.filter((c) => c.profile_ids.includes(id)).length),
+      allCredentials().then(
+        (items) => (logins = items.filter((c) => c.profile_ids.includes(id)).length),
       ),
     ]).catch(() => {
       // The counts only inform the warning; deleting must stay possible without them.
@@ -62,7 +60,7 @@
       <li>Files from its runs are deleted.</li>
       <li>
         {#if backups}
-          {plural(backups, 'backup')} {backups === 1 ? 'is' : 'are'} kept. Find {backups === 1 ? 'it' : 'them'} under <a href={settingsHref('storage')}>Settings → Storage</a>.
+          {plural(backups, 'backup')} {backups === 1 ? 'is' : 'are'} kept. Find {backups === 1 ? 'it' : 'them'} on the <a href="/storage">Storage page</a>.
         {:else}
           This profile has no backups.
         {/if}

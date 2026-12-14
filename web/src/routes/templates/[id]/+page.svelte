@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { getSettings } from '$lib/api/settings';
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { ApiError, api, unwrap } from '$lib/api/client';
+  import { allBuilds, allExtensions, allPools, allProxies, allTemplates } from '$lib/api/lists';
   import Badge from '$lib/ui/Badge.svelte';
   import Button from '$lib/ui/Button.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
@@ -43,6 +45,7 @@
   let library = $state<components['schemas']['ExtensionView'][]>([]);
   let templateExtensions = $state<ProfileExtension[]>([]);
   let extSnapshot = $state('');
+  let stale = $state(false);
 
   const dirty = $derived(
     snapshot !== '' && (canonical({ name, settings }) !== snapshot || canonical(templateExtensions) !== extSnapshot),
@@ -57,6 +60,7 @@
     snapshot = canonical({ name, settings: next.settings });
     extSnapshot = canonical(next.extensions ?? []);
     errors = {};
+    stale = false;
     revision += 1;
   }
 
@@ -78,17 +82,47 @@
   });
 
   onMount(() => {
-    void unwrap(api.GET('/v1/settings')).then((out) => (defaults = out.settings), (e) => toast.apiError(e, "Couldn't load settings"));
-    void unwrap(api.GET('/v1/builds')).then((out) => (builds = out.builds), (e) => toast.apiError(e, "Couldn't load builds"));
-    void unwrap(api.GET('/v1/proxies')).then((out) => (proxies = out.proxies), (e) => toast.apiError(e, "Couldn't load proxies"));
-    void unwrap(api.GET('/v1/proxy-pools')).then((out) => (pools = out.pools), (e) => toast.apiError(e, "Couldn't load proxy pools"));
-    void unwrap(api.GET('/v1/extensions')).then((out) => (library = out.extensions), (e) => toast.apiError(e, "Couldn't load extensions"));
+    void getSettings().then((out) => (defaults = out.settings), (e) => toast.apiError(e, "Couldn't load settings"));
+    void allBuilds().then((items) => (builds = items), (e) => toast.apiError(e, "Couldn't load builds"));
+    void allProxies().then((items) => (proxies = items), (e) => toast.apiError(e, "Couldn't load proxies"));
+    void allPools().then((items) => (pools = items), (e) => toast.apiError(e, "Couldn't load proxy pools"));
+    void allExtensions().then((items) => (library = items), (e) => toast.apiError(e, "Couldn't load extensions"));
   });
 
   guardUnsaved(() => dirty, 'Your edits to this template will be lost.');
 
+  // Templates publish no events, so a change from the CLI or an agent is caught when you come back to the tab.
+  async function refresh() {
+    if (!template || saving || document.visibilityState !== 'visible') return;
+    const latest = await unwrap(api.GET('/v1/templates/{template}', { params: { path: { template: templateId } } })).catch(() => null);
+    if (!latest || latest.updated_at === template.updated_at) return;
+    if (dirty) stale = true;
+    else {
+      applyTemplate(latest);
+      toast.show({ tone: 'neutral', title: 'Template updated', description: 'It changed elsewhere; this page now shows the latest version.' });
+    }
+  }
+
+  $effect(() => {
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  });
+
   async function save() {
     if (!template || !settings || saving) return;
+    if (stale) {
+      const ok = await confirm({
+        title: 'Overwrite the newer version?',
+        description: 'This template changed elsewhere after you opened it. Saving replaces those changes with yours.',
+        confirmLabel: 'Overwrite',
+        tone: 'danger',
+      });
+      if (!ok) return;
+    }
     saving = true;
     errors = {};
     try {
@@ -119,9 +153,9 @@
     if (!template || duplicating) return;
     duplicating = true;
     try {
-      const all = await unwrap(api.GET('/v1/templates'));
+      const all = await allTemplates();
       const base = template.builtin ? templateSlug(templateTitle(template)) : template.name;
-      const name = uniqueCopyName(base, new Set(all.templates.map((t) => t.name)));
+      const name = uniqueCopyName(base, new Set(all.map((t) => t.name)));
       const created = await unwrap(
         api.POST('/v1/templates', { body: { name, settings: template.settings, extensions: template.extensions ?? [], description: template.description } }),
       );
@@ -156,22 +190,20 @@
   <PageHeader
     title={templateTitle(current)}
     description={templatePurpose(current)}
-    breadcrumb={[
-      { label: 'Templates', href: '/templates' },
-      { label: templateTitle(current), href: `/templates/${current.id}` },
-    ]}
+    breadcrumb={[{ label: 'Templates', href: '/templates' }]}
   >
     {#snippet badge()}
       {#if current.builtin}<Badge>Built-in</Badge>{/if}
       <Badge>{engine === 'camoufox' ? 'Camoufox' : 'Chromium'}</Badge>
     {/snippet}
-    {#snippet actions()}
-      {#if !current.builtin && !dirty}
-        <Button variant="secondary" onclick={save} loading={saving} disabled={!dirty || formInvalid || nameLiveError !== null}>Save</Button>
-      {/if}
-    {/snippet}
   </PageHeader>
 
+  {#if stale}
+    <p class="banner warning" role="alert">
+      <Icon name="alert" /> This template changed elsewhere while you were editing.
+      <Button size="sm" onclick={load}>Discard my edits and reload</Button>
+    </p>
+  {/if}
   {#if current.builtin}
     <p class="banner">
       <Icon name="info" /> Built-in templates are read-only. Duplicate it to make changes.
@@ -203,9 +235,20 @@
     gap: var(--space-2);
     margin-bottom: var(--space-4);
     padding: var(--space-3) var(--space-4);
-    background: var(--bg-subtle);
+    background: var(--surface-sunken);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    color: var(--text-secondary);
+    color: var(--text-muted);
+  }
+
+  .banner.warning {
+    flex-wrap: wrap;
+    background: var(--warning-soft);
+    border-color: var(--warning-border);
+    color: var(--text);
+  }
+
+  .banner.warning :global(.icon) {
+    color: var(--warning);
   }
 </style>

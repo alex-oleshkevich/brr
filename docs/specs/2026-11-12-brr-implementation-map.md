@@ -32,7 +32,7 @@ crates/
                            MCP (rmcp, stateless HTTP + stdio), WS relays (screencast, /cdp, extension relay), rust-embed UI
   brr/                     the binary: clap CLI generated from registry, `brr daemon`, `brr mcp`, `brr doctor`, `brr prime` (agent guide, cli/prime.md), `brr skill` (embeds skills/brr/SKILL.md)
 web/                       SvelteKit (adapter-static) + openapi-typescript + openapi-fetch; embedded by brr-daemon
-extension/                 Chrome MV3 companion extension (TypeScript, bundled with bun)
+extension/                 Chrome MV3 companion extension (TypeScript, bundled with bun); embedded by services/relay/companion.rs, loaded into Chromium Instances by services/instances (companion_path)
 tests/live/                live test scripts (bash + curl + jq)
 ```
 
@@ -48,7 +48,24 @@ Plan: [2026-11-20-web-fetch-search-mcp-log.md](2026-11-20-web-fetch-search-mcp-l
   - `services/mcp_log/`: sanitize, bound, queue and writer.
   - `ops/web.rs`, `ops/mcp_tools.rs`, `ops/mcp_calls.rs`.
   - Seams: `LaunchRequest.on_created`, `captcha::solve_now` policy override, `Ctx.via`, the dispatch gate for `mcp.disabled_tools`, retention rule `McpCallsAge`.
-- `web/`: `Agents.svelte` tool list, `Web.svelte` settings section, History › Agent calls.
+- `web/`: the tool list on `routes/agents/tools`, the Web tools settings section, the `/agent-calls` page, the Playground (`routes/playground`, `lib/playground/`: `Fetch`, `FetchMany`, `Search`, `Oneshot`).
+
+## Settings pages
+
+- `web/src/lib/settings/`: `sections.ts` (the 12 section ids, groups, `settingsHref(section, focus)`; the only part the app shell imports), `fields.ts` (every field as data: kind, label, hint, bounds, parse/serialize, checks), `form.svelte.ts` (the one form store over `settings.get`/`settings.set`), `SettingField.svelte` (the one field component), `SectionForm.svelte` (a section page: cards, Advanced, env summary, save bar, unsaved guard, `?focus=`), `custom/` (tag limits, fetch engine order, fetch proxy, profile picker, captcha provider, storage backend).
+- `web/src/routes/settings/`: `+layout.svelte` (section tree, picker below 900 px, restart notice), `+page.svelte` (grouped list and search), `[section]/`.
+- `brr-daemon/ops/settings.rs`: `restart_required` and `restart_pending` on `settings.get`, from `App::started_server`.
+- `web/src/lib/api/settings.ts`: `getSettings()`, the one cached `settings.get` every page reads; `settings.changed` and an SSE resync drop the cache.
+
+## Tab tools
+
+- `web/src/lib/tools/`: `TabSheet.svelte` (the Tools sheet on `/browsers/[id]`, opened from a Tab row's menu, state in `?inspect=&tool=`), one component per tool (`Capture`, `Console`, `Network`, `Cookies`, `WebStorage`, `Emulate`, `Block`), `Delivery.svelte` (an image preview and download for a Delivery; `return: url` stores it as an Artifact), `TextResult.svelte` (capped text with a download), `tab.ts` (`heldBy`: a Tab another client holds is look-only).
+- Page text goes through `clip()` in `web/src/lib/format.ts` (control sequences stripped, length capped) and renders as text.
+- `web/src/lib/events/data.ts`: `dataOf(event, kind)` narrows an SSE event to its typed payload, `refOf(event, key)` reads its ids; no event payload is cast.
+
+## Logs
+
+- `brr-daemon/services/logs/`: tail of a log file with a KiB cap, control sequences stripped, lines capped; `ops/instances.rs` (`instance.log`) and `ops/system.rs` (`system.log`) serve it, `http/logs.rs` the raw downloads (`/v1/instances/{id}/log/raw`, `/v1/system/log/raw`). The web UI reads both through `web/src/lib/logs/LogViewer.svelte` on `/health`; the Browser log row of a run links there.
 
 ## Dependency direction
 

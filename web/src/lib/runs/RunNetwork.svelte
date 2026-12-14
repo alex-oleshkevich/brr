@@ -29,11 +29,11 @@
 </script>
 
 {#if run.kind === 'live'}
-  <EmptyState icon="file" title="None" description="brr didn't start this browser, so it doesn't know what network it uses." compact />
+  <EmptyState title="None" description="brr didn't start this browser, so it doesn't know what network it uses." compact />
 {:else if !run.proxy_id && !run.settings}
-  <EmptyState icon="file" title={NOT_RECORDED} compact />
+  <EmptyState title={NOT_RECORDED} compact />
 {:else if !run.proxy_id}
-  <EmptyState icon="file" title="No proxy" description="This run connected directly." compact />
+  <EmptyState title="No proxy" description="This run connected directly." compact />
 {:else}
   <PanelState loading={proxies.loading} error={proxies.error} onretry={() => proxies.reload()} title="the proxy">
     {#if proxy}
@@ -46,7 +46,7 @@
         ]}
       />
     {:else}
-      <EmptyState icon="file" title="This proxy has since been deleted" compact />
+      <EmptyState title="This proxy has since been deleted" compact />
     {/if}
   </PanelState>
 {/if}

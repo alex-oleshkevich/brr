@@ -20,7 +20,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-weight: 500;
     cursor: pointer;
     list-style: none;

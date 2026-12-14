@@ -1,4 +1,4 @@
-import { api, unwrap } from '$lib/api/client';
+import { ApiError, api, unwrap } from '$lib/api/client';
 import type { components } from '$lib/api/schema';
 import { endReason, plainError } from '$lib/events/summary';
 import { ACTIVE_STATES, ENDED_STATES, type Tone } from '$lib/state';
@@ -61,5 +61,21 @@ export async function stopInstance(instance: Instance): Promise<boolean> {
   } catch (e) {
     toast.apiError(e, "Couldn't stop the browser");
     return false;
+  }
+}
+
+// Asks the captcha provider to solve the captcha on a Tab; `agent` is who gets the Tab back.
+export async function solveCaptcha(tabId: string, agent = 'the agent'): Promise<void> {
+  try {
+    const outcome = await unwrap(api.POST('/v1/tabs/{tab_id}/solve_captcha', { params: { path: { tab_id: tabId } }, body: { human_fallback: false } }));
+    if (outcome.solved_by === 'provider') toast.success('Captcha solved', `Handed back to ${agent}.`);
+    else if (!outcome.detected) toast.show({ tone: 'warning', title: 'No captcha found on the page', description: 'Take control and finish the step yourself.' });
+    else toast.show({ tone: 'warning', title: "The provider didn't solve it", description: 'Take control and solve it yourself.' });
+  } catch (e) {
+    if (e instanceof ApiError && e.details.reason === 'captcha_in_progress') {
+      toast.show({ tone: 'warning', title: 'brr is already waiting for you on this captcha', description: 'The provider cannot take over this wait. Take control and solve it yourself.' });
+    } else {
+      toast.apiError(e, "Couldn't solve the captcha");
+    }
   }
 }

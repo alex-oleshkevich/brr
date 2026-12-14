@@ -27,7 +27,7 @@
     ]}
   />
   {#if !readonly}
-    <p class="field-hint">Solving needs a provider key. Set it in <a href={settingsHref('captcha')}>Settings → Captcha</a>.</p>
+    <p class="field-hint">Solving needs a provider key. Set it in <a href={settingsHref('captcha', 'captcha.api_key')}>Settings → Captcha</a>.</p>
   {/if}
 </div>
 

@@ -5,6 +5,8 @@ export type ConfirmOptions = {
   tone?: 'primary' | 'danger';
   // Info only: a single button, no Cancel.
   info?: boolean;
+  // Irreversible acts: the action enables once this word is typed (case ignored).
+  typeToConfirm?: string;
 };
 
 class ConfirmState {

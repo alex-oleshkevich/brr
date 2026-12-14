@@ -21,6 +21,8 @@ export const KINDS: { kind: string; label: string; transient: boolean; category:
   { kind: 'admission.decided', label: 'Capacity check', transient: false, category: 'capacity' },
   { kind: 'system.memory_pressure', label: 'Low memory', transient: false, category: 'capacity' },
   { kind: 'limits.changed', label: 'Capacity changed', transient: false, category: 'capacity' },
+  { kind: 'host.unreachable', label: 'Host unreachable', transient: false, category: 'capacity' },
+  { kind: 'host.recovered', label: 'Host reachable again', transient: false, category: 'capacity' },
   { kind: 'build.install_progress', label: 'Browser version installing', transient: true, category: 'setup' },
   { kind: 'build.installed', label: 'Browser version installed', transient: false, category: 'setup' },
   { kind: 'build.install_failed', label: 'Browser version install failed', transient: false, category: 'setup' },

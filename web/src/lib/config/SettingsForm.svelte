@@ -161,16 +161,16 @@
   .section-nav a {
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-md);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .section-nav a:hover {
-    background: var(--bg-muted);
+    background: var(--surface-hover);
     color: var(--text);
   }
 
   .section-nav a[aria-current='true'] {
-    background: var(--bg-muted);
+    background: var(--surface-hover);
     color: var(--text);
     font-weight: 500;
   }
@@ -213,7 +213,7 @@
   }
 
   .advanced-note {
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .advanced-body {

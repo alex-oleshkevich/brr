@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, unwrap } from '$lib/api/client';
+  import { allBuilds, allTemplates } from '$lib/api/lists';
   import { liveQuery } from '$lib/api/live.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Checkbox from '$lib/ui/Checkbox.svelte';
@@ -13,8 +14,8 @@
 
   let { open = $bindable(false), extension, onsaved }: { open?: boolean; extension: ExtensionView | null; onsaved?: () => void } = $props();
 
-  const templates = liveQuery(async () => (await unwrap(api.GET('/v1/templates'))).templates, { kinds: [] });
-  const builds = liveQuery(async () => (await unwrap(api.GET('/v1/builds'))).builds, { kinds: [] });
+  const templates = liveQuery(allTemplates, { kinds: [] });
+  const builds = liveQuery(allBuilds, { kinds: [] });
 
   let checked = $state<Set<string>>(new Set());
   let saving = $state(false);
@@ -88,7 +89,7 @@
 <style>
   .intro {
     margin-bottom: var(--space-4);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .list {
@@ -99,9 +100,9 @@
 
   .danger {
     padding: var(--space-3);
-    background: var(--danger-bg);
+    background: var(--danger-soft);
     border: 1px solid var(--danger-border);
     border-radius: var(--radius-md);
-    color: var(--danger-fg);
+    color: var(--danger);
   }
 </style>
