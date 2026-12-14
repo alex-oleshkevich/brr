@@ -16,6 +16,8 @@ services:
       BRR_LIMITS__MAX_INSTANCES: "2"
       BRR_LIMITS__MAX_TABS_TOTAL: "10"
       BRR_SERVER__PUBLIC_URL: "https://brr.aresa.me"
+      # Docker over SSH to Hosts reads ~/.ssh; /data survives redeploys, the image's home does not.
+      HOME: /data/home
     volumes:
       - brr-data:/data
       - /var/run/docker.sock:/var/run/docker.sock

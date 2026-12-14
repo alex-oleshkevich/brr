@@ -72,3 +72,17 @@ own containers.
 The image ships `/usr/share/doc/brr/`: `NOTICE`, `autoconsent/` (the vendored MPL-2.0 bundle, its LICENSE and version, which
 is the source offer) and `playwright/` (Playwright's LICENSE and NOTICE for the injected script). The companion
 extension is embedded in the brr binary (`GET /v1/extensions/companion`).
+
+## Adding a Host over Tailscale
+
+The machine running brr must be on your tailnet; containers reach tailnet addresses through it.
+The image has an SSH client and `HOME` is `/data/home`, so keys survive redeploys. Once, after a deploy:
+
+```sh
+uc exec brr -- ssh-keygen -t ed25519 -N '' -f /data/home/.ssh/id_ed25519
+uc exec brr -- sh -c 'printf "Host *\n  StrictHostKeyChecking accept-new\n" > /data/home/.ssh/config'
+uc exec brr -- cat /data/home/.ssh/id_ed25519.pub
+```
+
+Add the printed public key to `authorized_keys` of the user on the Host, then add `ssh://user@100.x.y.z`
+under Hosts in the web UI.

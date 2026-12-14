@@ -1,4 +1,4 @@
-# uncloud deployment for xps, reachable only on the tailnet at http://100.115.50.8:9898:
+# uncloud deployment for xps: https://brr-xps.aresa.me (Cloudflare tunnel to the cluster's Caddy) and the tailnet at http://100.115.50.8:9898:
 # BRR_DEPLOY_CONTEXT=xps BRR_DEPLOY_SSH=alex@100.115.50.8 BRR_DEPLOY_COMPOSE=compose.xps.yaml just deploy
 # brr guards everything with the operator key (ADR 0007); over plain http there is no OAuth, so MCP
 # clients send Authorization: Bearer <operator key>.
@@ -13,11 +13,12 @@ services:
     user: "1000:968"
     environment:
       BRR_LIMITS__MAX_INSTANCES: "8"
-      BRR_SERVER__PUBLIC_URL: "http://100.115.50.8:9898"
+      BRR_SERVER__PUBLIC_URL: "https://brr-xps.aresa.me"
     volumes:
       - brr-data:/data
       - /var/run/docker.sock:/var/run/docker.sock
     x-ports:
+      - brr-xps.aresa.me:9898/http
       - 100.115.50.8:9898:9898@host
 
 volumes:

@@ -22,7 +22,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
         tini xvfb xauth xz-utils ca-certificates chromium fonts-dejavu-core fonts-liberation fonts-noto-core fonts-noto-color-emoji \
-        libgtk-3-0t64 libdbus-glib-1-2 libxt6t64 libasound2t64 libx11-xcb1 libpci3 docker-cli \
+        libgtk-3-0t64 libdbus-glib-1-2 libxt6t64 libasound2t64 libx11-xcb1 libpci3 docker-cli openssh-client \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin brr \
     && mkdir -p /data /run/brr \
