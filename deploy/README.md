@@ -76,11 +76,12 @@ extension is embedded in the brr binary (`GET /v1/extensions/companion`).
 ## Adding a Host over Tailscale
 
 The machine running brr must be on your tailnet; containers reach tailnet addresses through it.
-The image has an SSH client and `HOME` is `/data/home`, so keys survive redeploys. Once, after a deploy:
+The image has an SSH client configured (in `/etc/ssh/ssh_config.d/brr.conf`) to use the key and
+`known_hosts` under `/data/home/.ssh`, which survive redeploys. Create the key once:
 
 ```sh
+uc exec brr -- mkdir -p /data/home/.ssh
 uc exec brr -- ssh-keygen -t ed25519 -N '' -f /data/home/.ssh/id_ed25519
-uc exec brr -- sh -c 'printf "Host *\n  StrictHostKeyChecking accept-new\n" > /data/home/.ssh/config'
 uc exec brr -- cat /data/home/.ssh/id_ed25519.pub
 ```
 
