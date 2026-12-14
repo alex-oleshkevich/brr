@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use brr_core::{ConflictReason, Error, Host, HostId, HostStatus, now_ms};
+use brr_core::{ConflictReason, Error, EventData, Host, HostId, HostStatus, now_ms};
 use brr_engine::sandbox;
 use brr_store::host;
 use futures::future;
@@ -84,11 +84,13 @@ impl Hosts {
         found
     }
 
-    fn record(&self, host_id: HostId, status: HostStatus) {
+    // Whether the Host was reachable before; None when nothing checked it yet.
+    fn record(&self, host_id: HostId, status: HostStatus) -> Option<bool> {
         self.probed
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(host_id, status);
+            .insert(host_id, status)
+            .map(|before| before.reachable)
     }
 
     fn forget(&self, host_id: &HostId) {
@@ -386,10 +388,32 @@ async fn check_host(app: &App, mut found: Host) -> Result<Host, Error> {
         error = status.error.as_deref(),
         "host checked"
     );
-    app.hosts.record(found.id, status.clone());
+    let was_reachable = app.hosts.record(found.id, status.clone());
     found.status = status;
 
+    if let Some(changed) = health_event(&found, was_reachable)
+        && let Err(error) = app.events.publish(changed).await
+    {
+        warn!(host_id = %found.id, %error, "host health change not published");
+    }
+
     Ok(found)
+}
+
+// A Host nothing checked yet that does not answer is news as well: the startup check finds it so.
+fn health_event(found: &Host, was_reachable: Option<bool>) -> Option<EventData> {
+    match (was_reachable, found.status.reachable) {
+        (Some(false), true) => Some(EventData::HostRecovered {
+            host_id: found.id,
+            name: found.name.clone(),
+        }),
+        (None | Some(true), false) => Some(EventData::HostUnreachable {
+            host_id: found.id,
+            name: found.name.clone(),
+            error: found.status.error.clone(),
+        }),
+        _ => None,
+    }
 }
 
 async fn probe(app: &App, docker_url: &str, running: u32) -> HostStatus {

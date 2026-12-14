@@ -40,6 +40,10 @@ pub type Cancel = watch::Receiver<Option<EndReason>>;
 pub const RETRY_AFTER_S: u64 = 10;
 pub const RESERVATION_HOLD: Duration = Duration::from_secs(30);
 pub const EWMA_ALPHA: f64 = 0.3;
+// A queued launch the local limits admit starts at the next pump.
+const NEXT_REASON: &str = "Next in line";
+const UNREADABLE_REASON: &str = "This machine's memory and load could not be read";
+const NO_HOST_ROOM: &str = "no host has room";
 
 pub struct AdmitRequest {
     // The launch's sandbox, fixed before it asked: only a docker launch may go to a Host.
@@ -61,6 +65,8 @@ pub struct QueueEntry {
     pub priority: u8,
     pub queue_pos: u32,
     pub queued_at: i64,
+    // What admission finds full for it right now.
+    pub reason: String,
 }
 
 // Decisions are serialized (A1): every read-decide-record step runs under this one lock, which
@@ -295,7 +301,10 @@ impl Admission {
         placed
     }
 
-    pub async fn queue(&self) -> Vec<QueueEntry> {
+    pub async fn queue(&self, app: &App) -> Vec<QueueEntry> {
+        let settings = app.settings();
+        let has_hosts = !candidate_hosts(app, &settings, false).await.is_empty();
+        let local = read_local();
         let state = self.state.lock().await;
 
         ordered(&state.queue)
@@ -307,6 +316,10 @@ impl Admission {
                 priority: waiter.request.priority,
                 queue_pos,
                 queued_at: waiter.request.queued_at,
+                reason: match &local {
+                    Ok(local) => wait_reason(&state, &settings, local, &waiter.request, has_hosts),
+                    Err(_) => UNREADABLE_REASON.to_owned(),
+                },
             })
             .collect()
     }
@@ -625,6 +638,20 @@ async fn tree_memory(app: &Arc<App>) -> HashMap<InstanceId, u64> {
         .into_iter()
         .map(|(instance_id, bytes)| (instance_id, bytes / BYTES_PER_MB))
         .collect()
+}
+
+fn wait_reason(
+    state: &State,
+    settings: &Settings,
+    local: &Local,
+    request: &AdmitRequest,
+    has_hosts: bool,
+) -> String {
+    match evaluate(state, settings, local, request, &HashSet::new(), &[]).0 {
+        Verdict::Admit => NEXT_REASON.to_owned(),
+        Verdict::Full { reason } if has_hosts => format!("{reason}; {NO_HOST_ROOM}"),
+        Verdict::Full { reason } => reason,
+    }
 }
 
 fn ordered(queue: &[Waiter]) -> Vec<&Waiter> {

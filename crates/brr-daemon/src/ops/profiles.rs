@@ -22,7 +22,6 @@ use crate::{
             with_capabilities, with_login_status,
         },
         proxies,
-        relay::companion,
     },
 };
 
@@ -304,7 +303,6 @@ fn create(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
             .run(move |c| {
                 let template = template::find(c, &input.template)?;
                 template.settings.validate()?;
-                companion::check_settings(c, &template.settings)?;
                 proxies::ensure_exists(c, template.settings.proxy.as_ref())?;
                 extensions::check_list(c, &template.extensions, &template.settings)?;
 
@@ -406,7 +404,6 @@ fn update(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
                 if settings_given {
                     let enabled = profile_extension::get(c, &found.id)?;
                     extensions::check_list(c, &enabled, &found.settings)?;
-                    companion::check_settings(c, &found.settings)?;
                 }
                 found.pinned = input.pinned.unwrap_or(found.pinned);
                 found.notes = input.notes.unwrap_or(found.notes);
@@ -566,7 +563,6 @@ fn reapply_template(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, 
 
                 if !dry_run {
                     template.settings.validate()?;
-                    companion::check_settings(c, &template.settings)?;
                     proxies::ensure_exists(c, template.settings.proxy.as_ref())?;
                     extensions::check_list(c, &template.extensions, &template.settings)?;
 

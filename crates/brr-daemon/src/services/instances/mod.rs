@@ -1635,16 +1635,19 @@ fn last_log_line(path: &Path) -> Option<String> {
     )
 }
 
-// E3: the companion loads into the managed browser like any unpacked extension.
+// E3: on by default in every Chromium-family browser that loads unpacked extensions; other
+// Builds have no way to load it and launch without it.
 fn companion_path(
     app: &Arc<App>,
     profile: &Profile,
     build: &Build,
 ) -> Result<Option<PathBuf>, Error> {
-    if !profile.settings.companion {
+    if !profile.settings.companion
+        || build.engine != Engine::Chromium
+        || !build.capabilities.contains(&Capability::UnpackedExtensions)
+    {
         return Ok(None);
     }
-    relay::companion::require_unpacked(build)?;
 
     relay::companion::companion_dir(app).map(Some)
 }

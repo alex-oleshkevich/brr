@@ -1376,8 +1376,13 @@ impl Owner {
                     return;
                 };
                 let owned = &mut self.tabs[pos].tab;
+                // Chromium reports a navigation again when the title arrives and once more on load.
+                let navigated = owned.url != url;
                 owned.url.clone_from(&url);
                 owned.title.clone_from(&title);
+                if !navigated {
+                    return;
+                }
 
                 let published = self
                     .app

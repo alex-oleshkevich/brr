@@ -29,6 +29,7 @@ use crate::{
     services::{
         host,
         instances::{LaunchRequest, promote},
+        logs::{self, Tail},
         profiles::validate_name,
         proxies,
     },
@@ -127,6 +128,24 @@ static PROMOTE: OperationSpec = OperationSpec {
     output_schema: schema::<Instance>,
 };
 
+static LOG: OperationSpec = OperationSpec {
+    name: "instance.log",
+    group: "instance",
+    toolset: Toolset::Instances,
+    summary: "The end of a browser's log with control sequences stripped; GET /v1/instances/{instance_id}/log/raw downloads the whole file",
+    http: Http {
+        method: Method::Get,
+        path: "/v1/instances/{instance_id}/log",
+    },
+    cli: &["instance", "log"],
+    cli_positional: &["instance_id"],
+    mcp_tool: None,
+    read_only: true,
+    capability: None,
+    input_schema: schema::<LogInput>,
+    output_schema: schema::<Tail>,
+};
+
 inventory::submit!(OpRegistration {
     spec: &LAUNCH,
     handler: launch
@@ -146,6 +165,10 @@ inventory::submit!(OpRegistration {
 inventory::submit!(OpRegistration {
     spec: &PROMOTE,
     handler: promote
+});
+inventory::submit!(OpRegistration {
+    spec: &LOG,
+    handler: log
 });
 
 #[derive(Deserialize, JsonSchema)]
@@ -189,6 +212,14 @@ struct ListInput {
 struct ListOutput {
     instances: Vec<Instance>,
     next_cursor: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct LogInput {
+    instance_id: InstanceId,
+    #[schemars(description = "How much of the end to read, 1 to 1024 KiB; default 64")]
+    max_kb: Option<u32>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -610,6 +641,17 @@ fn stop(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
             .await?;
 
         output(&instance_view(&ctx.app, stopped).await?)
+    }
+    .boxed()
+}
+
+fn log(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
+    async move {
+        let input: LogInput = parse(input)?;
+        let max_kb = logs::tail_kb(input.max_kb)?;
+        let path = logs::of_instance(&ctx.app, input.instance_id).await?;
+
+        output(&logs::tail(&path, max_kb).await?)
     }
     .boxed()
 }

@@ -6,9 +6,9 @@ use test_case::test_case;
 use crate::{
     AdmissionInputs, AdmissionOutcome, ArtifactId, ArtifactKind, BuildId, BuildSource,
     ClientEndReason, ClientId, ClientKind, CredentialId, Download, Event, EventData, ExtensionId,
-    HumanReason, InstallPhase, InstanceId, InstanceState, InstanceTrigger, LeaseId, LoginStatus,
-    ProfileId, ProxyId, ReleaseReason, SubjectType, SweepCounts, TabCloseReason, TabId, TabState,
-    TabTrigger, UsdMicros,
+    HostId, HumanReason, InstallPhase, InstanceId, InstanceState, InstanceTrigger, LeaseId,
+    LoginStatus, ProfileId, ProxyId, ReleaseReason, SubjectType, SweepCounts, TabCloseReason,
+    TabId, TabState, TabTrigger, UsdMicros,
 };
 
 const URL: &str = "https://example.com";
@@ -69,6 +69,8 @@ fn download() -> Download {
 #[test_case(EventData::BitwardenSynced { items: 2 }, "bitwarden.synced", false)]
 #[test_case(EventData::BitwardenSyncFailed { error: "e".into() }, "bitwarden.sync_failed", false)]
 #[test_case(EventData::ProxyHealth { proxy_id: ProxyId::new(), healthy: true, exit_ip: None, country: None, latency_ms: None }, "proxy.health", false)]
+#[test_case(EventData::HostUnreachable { host_id: HostId::new(), name: "h".into(), error: None }, "host.unreachable", false)]
+#[test_case(EventData::HostRecovered { host_id: HostId::new(), name: "h".into() }, "host.recovered", false)]
 #[test_case(EventData::LimitsChanged { keys: vec![] }, "limits.changed", false)]
 #[test_case(EventData::SettingsChanged { keys: vec![] }, "settings.changed", false)]
 #[test_case(EventData::AuthKeyRotated { revoked_grants: 1 }, "auth.key_rotated", false)]

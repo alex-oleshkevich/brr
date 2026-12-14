@@ -36,20 +36,20 @@ pub fn decide(s: &Snapshot<'_>, engine: Engine, tags: &[String]) -> Verdict {
 
     if s.admitted.len() >= limits.max_instances as usize {
         return full(format!(
-            "{} instances are running (limit {})",
+            "Browser limit reached ({} of {})",
             s.admitted.len(),
             limits.max_instances
         ));
     }
 
     let (engine_limit, engine_name) = match engine {
-        Engine::Chromium => (limits.max_instances_per_engine.chromium, "chromium"),
-        Engine::Camoufox => (limits.max_instances_per_engine.camoufox, "camoufox"),
+        Engine::Chromium => (limits.max_instances_per_engine.chromium, "Chromium"),
+        Engine::Camoufox => (limits.max_instances_per_engine.camoufox, "Camoufox"),
     };
     let on_engine = s.admitted.iter().filter(|(e, _)| *e == engine).count();
     if on_engine >= engine_limit as usize {
         return full(format!(
-            "{on_engine} {engine_name} instances are running (limit {engine_limit})"
+            "{engine_name} limit reached ({on_engine} of {engine_limit})"
         ));
     }
 
@@ -60,7 +60,7 @@ pub fn decide(s: &Snapshot<'_>, engine: Engine, tags: &[String]) -> Verdict {
         let with_tag = s.admitted.iter().filter(|(_, t)| t.contains(tag)).count();
         if with_tag >= *limit as usize {
             return full(format!(
-                "{with_tag} instances tagged {tag} are running (limit {limit})"
+                "Limit for tag {tag} reached ({with_tag} of {limit})"
             ));
         }
     }
@@ -70,13 +70,13 @@ pub fn decide(s: &Snapshot<'_>, engine: Engine, tags: &[String]) -> Verdict {
         let needed = s.reserved_mb + s.estimate_mb + adaptive.min_free_ram_mb;
         if s.free_ram_mb < needed {
             return full(format!(
-                "{} MB free, {needed} MB needed for reservations, this instance and the floor",
+                "Low free memory ({} MB free, {needed} MB needed)",
                 s.free_ram_mb
             ));
         }
         if s.load_per_core > adaptive.max_load_per_core {
             return full(format!(
-                "load per core {:.2} is above {:.2}",
+                "High CPU load ({:.2} per core, limit {:.2})",
                 s.load_per_core, adaptive.max_load_per_core
             ));
         }

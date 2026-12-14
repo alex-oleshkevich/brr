@@ -31,7 +31,7 @@ pub async fn render(app: &Arc<App>) -> Result<String, Error> {
     let mut out = String::new();
 
     let views = app.instances.views();
-    let queued = app.admission.queue().await;
+    let queued = app.admission.queue(app).await;
 
     // Only the Build engine comes from the database: owners know their Instances, the queue
     // knows its entries, neither knows the engine.
@@ -121,12 +121,7 @@ pub async fn render(app: &Arc<App>) -> Result<String, Error> {
         "gauge",
         "Launches waiting for room",
     );
-    sample(
-        &mut out,
-        "brr_admission_queue_depth",
-        &[],
-        app.admission.queue().await.len(),
-    );
+    sample(&mut out, "brr_admission_queue_depth", &[], queued.len());
 
     let mut leases: BTreeMap<String, u64> = BTreeMap::new();
     for lease in app.leases.list(None, None).await {

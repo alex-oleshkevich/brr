@@ -34,6 +34,7 @@ const LONG_GRACE_S: u32 = 600;
 const MIN_BROWSER_RSS_BYTES: u64 = 20 * 1024 * 1024;
 const DEFAULT_PRIORITY: u8 = 5;
 const HIGH_PRIORITY: u8 = 9;
+const ONE_INSTANCE_FULL: &str = "Browser limit reached (1 of 1)";
 
 fn request(priority: u8, mode: AdmissionMode) -> AdmitRequest {
     AdmitRequest {
@@ -67,7 +68,7 @@ async fn call(app: &Arc<App>, name: &str, input: Value) -> Result<Value, Error> 
 
 async fn queued_ids(app: &Arc<App>) -> Vec<InstanceId> {
     app.admission
-        .queue()
+        .queue(app)
         .await
         .into_iter()
         .map(|entry| entry.instance_id)
@@ -113,6 +114,14 @@ async fn queue_priority_and_timeout() {
     let (urgent, urgent_task) = enqueue(&app, request(HIGH_PRIORITY, AdmissionMode::Queue)).await;
     let (late, late_task) = enqueue(&app, request(DEFAULT_PRIORITY, AdmissionMode::Queue)).await;
     assert_eq!(queued_ids(&app).await, [urgent, early, late]);
+    let reasons: Vec<String> = app
+        .admission
+        .queue(&app)
+        .await
+        .into_iter()
+        .map(|entry| entry.reason)
+        .collect();
+    assert_eq!(reasons, [ONE_INSTANCE_FULL; 3]);
 
     app.admission.finished(&app, &first_id).await;
     urgent_task.await.unwrap().unwrap();

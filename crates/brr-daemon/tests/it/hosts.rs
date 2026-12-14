@@ -81,7 +81,23 @@ async fn unreachable_host_is_saved_with_its_error() {
     assert!(!created.status.reachable);
     assert!(created.status.error.is_some());
     assert!(created.status.checked_at.is_some());
-    assert_eq!(hosts, vec![created]);
+    assert_eq!(hosts, vec![created.clone()]);
+
+    call(&app, "host.check", json!({ "host": NAME }))
+        .await
+        .unwrap();
+    let listed = call(
+        &app,
+        "events.list",
+        json!({ "kinds": "host.unreachable,host.recovered" }),
+    )
+    .await
+    .unwrap();
+    let events = listed["events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "a second failed check is no news");
+    assert_eq!(events[0]["kind"], "host.unreachable");
+    assert_eq!(events[0]["data"]["host_id"], created.id.to_string());
+    assert_eq!(events[0]["data"]["error"], json!(created.status.error));
 }
 
 #[tokio::test]

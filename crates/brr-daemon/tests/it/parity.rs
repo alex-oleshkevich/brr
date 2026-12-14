@@ -15,10 +15,16 @@ const EVENT_STREAM: &str = "text/event-stream";
 // events.watch holds the request open for its whole timeout otherwise.
 const WATCH_NOW: &str = "?timeout_ms=0";
 const WATCH_OP: &str = "events.watch";
-// Human overrides (LC6) belong to the person in the UI: no CLI command and no agent tool.
-const NO_CLI: [&str; 3] = ["tab.take_over", "tab.hand_back", "tab.human_done"];
+// Human overrides (LC6) belong to the person in the UI: no CLI command and no agent tool. The
+// daemon log has `brr daemon logs`, which reads the file without a daemon.
+const NO_CLI: [&str; 4] = [
+    "tab.take_over",
+    "tab.hand_back",
+    "tab.human_done",
+    "system.log",
+];
 // The companion download is a zip a person installs into their browser.
-const NO_MCP_TOOL: [&str; 88] = [
+const NO_MCP_TOOL: [&str; 90] = [
     "tab.take_over",
     "tab.hand_back",
     "tab.human_done",
@@ -59,6 +65,7 @@ const NO_MCP_TOOL: [&str; 88] = [
     "host.get",
     "host.list",
     "host.update",
+    "instance.log",
     "limits.get",
     "limits.set",
     "login_check.create",
@@ -99,6 +106,7 @@ const NO_MCP_TOOL: [&str; 88] = [
     "storage.backend_set",
     "storage.backend_test",
     "system.info",
+    "system.log",
     "template.create",
     "template.delete",
     "template.get",

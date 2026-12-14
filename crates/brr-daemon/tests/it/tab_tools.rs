@@ -12,7 +12,7 @@ use brr_store::{artifact, build};
 use serde_json::{Value, json};
 use tokio::time;
 
-use common::{KillOnDrop, add_profile, chrome_app, ctx, listen, settled};
+use common::{KillOnDrop, add_profile, chrome_app, ctx, events_of, listen, settled};
 
 const BUTTON_PAGE: &str = "data:text/html,<button onclick=\"document.title='x'\">b</button>";
 const OTHER_PAGE: &str = "data:text/html,<p>other</p>";
@@ -512,5 +512,41 @@ async fn navigate_answers_the_loaded_pages_title() {
     .unwrap();
 
     assert_eq!(navigated["title"], "navigated");
+    stop(&app, &a, instance_id).await;
+}
+
+// Chromium reports a navigation again when the title arrives and on load; only a new URL counts.
+#[tokio::test]
+async fn one_navigation_publishes_one_tab_navigated() {
+    let Some((_dir, app, browsers)) = app_with(Vec::new()).await else {
+        return;
+    };
+    let a = rest_client(&app, "a").await;
+    let (instance_id, tab) = launch(&app, &browsers, &a, BUTTON_PAGE).await;
+    let navigate = async |url: &str| {
+        call(
+            &app,
+            &a,
+            "tab.navigate",
+            json!({"tab_id": tab.id, "url": url}),
+        )
+        .await
+        .unwrap()["url"]
+            .clone()
+    };
+    let navigated_to = async |url: &Value| {
+        events_of(&app, "tab.navigated", instance_id)
+            .await
+            .iter()
+            .filter(|event| event["url"] == *url)
+            .count()
+    };
+
+    let titled = navigate(TITLED_PAGE).await;
+    // A later navigation's event comes after every report of the first one.
+    let other = navigate(OTHER_PAGE).await;
+    settled(async || navigated_to(&other).await == 1).await;
+
+    assert_eq!(navigated_to(&titled).await, 1);
     stop(&app, &a, instance_id).await;
 }

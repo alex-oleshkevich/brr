@@ -6,13 +6,12 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use brr_core::{Capability, Error, ProfileSettings, sha256_hex};
-use brr_store::Connection;
+use brr_core::{Error, sha256_hex};
 use rust_embed::Embed;
 use serde_json::json;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-use crate::{app::App, internal, services::profiles::resolve_build};
+use crate::{app::App, internal};
 
 const ZIP_NAME: &str = "brr-companion.zip";
 const CONFIG_FILE: &str = "brr.json";
@@ -119,28 +118,4 @@ fn write_files(dir: &Path, files: &[(String, Vec<u8>)]) -> Result<(), Error> {
     }
 
     Ok(())
-}
-
-// E2a for the companion: saved on a Profile whose Build cannot load unpacked extensions it
-// would only fail at launch. A channel without an installed Build is re-checked at launch.
-pub fn check_settings(c: &Connection, settings: &ProfileSettings) -> Result<(), Error> {
-    if !settings.companion {
-        return Ok(());
-    }
-
-    match resolve_build(c, &settings.build) {
-        Ok(found) => require_unpacked(&found),
-        Err(Error::BuildMissing { .. }) => Ok(()),
-        Err(error) => Err(error),
-    }
-}
-
-pub fn require_unpacked(found: &brr_core::Build) -> Result<(), Error> {
-    if found.capabilities.contains(&Capability::UnpackedExtensions) {
-        return Ok(());
-    }
-
-    Err(Error::EngineUnsupported {
-        capability: Capability::UnpackedExtensions,
-    })
 }

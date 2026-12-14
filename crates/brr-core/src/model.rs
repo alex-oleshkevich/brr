@@ -511,7 +511,7 @@ pub struct ProfileSettings {
     pub block_ads: bool,
     #[serde(default)]
     pub dismiss_cookies: bool,
-    #[serde(default)]
+    #[serde(default = "default_on")]
     pub companion: bool,
     #[serde(default)]
     pub download_max_mb: Option<u64>,
@@ -519,7 +519,7 @@ pub struct ProfileSettings {
     pub retention: RetentionOverrides,
     #[serde(default)]
     pub start_url: Option<String>,
-    #[serde(default = "default_restore_tabs")]
+    #[serde(default = "default_on")]
     pub restore_tabs: bool,
     #[serde(default)]
     pub priority: Option<u8>,
@@ -529,7 +529,7 @@ pub struct ProfileSettings {
     pub exclusive: bool,
 }
 
-fn default_restore_tabs() -> bool {
+fn default_on() -> bool {
     true
 }
 
@@ -558,7 +558,7 @@ impl Default for ProfileSettings {
             captcha: None,
             block_ads: false,
             dismiss_cookies: false,
-            companion: false,
+            companion: true,
             download_max_mb: None,
             retention: RetentionOverrides::default(),
             start_url: None,

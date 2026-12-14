@@ -9,10 +9,8 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use brr_core::{
-    AdmissionMode, BuildId, Capability, ConflictReason, Error, InstanceId, InstanceState, TabState,
-};
-use brr_daemon::{App, ops, services::instances::LaunchRequest};
+use brr_core::{BuildId, Capability, ConflictReason, Error, InstanceId, InstanceState, TabState};
+use brr_daemon::{App, ops};
 use brr_store::build;
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -22,11 +20,17 @@ use tokio_tungstenite::{
     tungstenite::{Error as WsError, Message, client::IntoClientRequest, http::Request},
 };
 
+use test_case::test_case;
+
 use common::{KillOnDrop, add_profile, chrome_app, ctx, listen, row, scratch_app, wait_for};
 
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.6478.55 Safari/537.36";
 const EXTENSION_ORIGIN: &str = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
 const ATTACH_WAIT: Duration = Duration::from_secs(10);
+const COMPANION_PROFILE: &str = "companion";
+const EXTENSION_SCHEME: &str = "chrome-extension://";
+const COMPANION_WORKER: &str = "/background.js";
+const UNPACKED_ID_CHARS: usize = 32;
 
 fn request(addr: std::net::SocketAddr, origin: Option<&str>) -> Request<()> {
     let mut request = format!("ws://{addr}/v1/extension-relay")
@@ -338,68 +342,80 @@ async fn companion_zip() {
     );
 }
 
+// Chrome names an unpacked extension after the SHA-256 of its path, hex digits shifted to a-p.
+fn unpacked_id(path: &std::path::Path) -> String {
+    brr_core::sha256_hex(path.to_str().unwrap().as_bytes())
+        .chars()
+        .take(UNPACKED_ID_CHARS)
+        .map(|c| char::from(b'a' + c.to_digit(16).unwrap() as u8))
+        .collect()
+}
+
+// The user's "on for every Chrome Instance": a Profile left at its defaults gets the companion's
+// service worker; turning the setting off still keeps it out.
+#[test_case(true; "on by default")]
+#[test_case(false; "turned off")]
 #[tokio::test]
-async fn companion_profile() {
+async fn companion_loads_by_default(on: bool) {
     let Some((_dir, app, build_id)) = chrome_app(&[]).await else {
         return;
     };
     grant(&app, build_id, vec![Capability::UnpackedExtensions]).await;
-    let mut profile = add_profile(&app, build_id, "companion", false, Default::default()).await;
-    profile.settings.companion = true;
-    let stored = profile.clone();
+    let mut profile =
+        add_profile(&app, build_id, COMPANION_PROFILE, false, Default::default()).await;
+    assert!(profile.settings.companion);
+    profile.settings.companion = on;
     app.store
-        .run(move |c| brr_store::profile::update(c, &stored))
+        .run(move |c| brr_store::profile::update(c, &profile))
         .await
         .unwrap();
+    let browsers = KillOnDrop::new(&app, Vec::new());
+    let addr = listen(&app).await;
 
-    let (running, _) = app
-        .instances
-        .launch(
-            &app,
-            LaunchRequest {
-                profile: profile.clone(),
-                display: None,
-                priority: 0,
-                admission: AdmissionMode::Queue,
-                force: false,
-                on_created: None,
-            },
-        )
+    let (mut socket, _) = connect_async(format!("ws://{addr}/cdp?profile={COMPANION_PROFILE}"))
         .await
         .unwrap();
-    let _guard = KillOnDrop::new(&app, vec![running.id]);
-
-    let loaded: Vec<_> = std::fs::read_dir(app.paths.data_dir.join("companion"))
-        .unwrap()
-        .flatten()
-        .collect();
-    assert_eq!(loaded.len(), 1);
-    assert!(loaded[0].path().join("brr.json").exists());
-
-    app.store
-        .run(move |c| {
-            let mut found = build::get(c, &build_id)?;
-            found
-                .capabilities
-                .retain(|c| *c != Capability::UnpackedExtensions);
-
-            build::update(c, &found)
-        })
+    for view in app.instances.views() {
+        browsers.track(view.instance.id);
+    }
+    let get_targets = json!({"id": 1, "method": "Target.getTargets", "params": {}});
+    socket
+        .send(Message::text(get_targets.to_string()))
         .await
         .unwrap();
-    let error = ops::dispatch(
-        ctx(&app),
-        ops::find("profile.update").unwrap(),
-        json!({ "profile": "companion", "settings": profile.settings }),
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(
-        error,
-        Error::EngineUnsupported {
-            capability: Capability::UnpackedExtensions
+    let answer = loop {
+        let Some(Ok(Message::Text(text))) =
+            time::timeout(ATTACH_WAIT, socket.next()).await.unwrap()
+        else {
+            continue;
+        };
+        let frame: Value = serde_json::from_str(&text).unwrap();
+        if frame["id"] == 1 {
+            break frame;
         }
-    );
+    };
+
+    let companion_ids: Vec<String> = std::fs::read_dir(app.paths.data_dir.join("companion"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| unpacked_id(&entry.path()))
+        .collect();
+    let workers = answer["result"]["targetInfos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|target| {
+            target["type"] == "service_worker"
+                && companion_ids
+                    .iter()
+                    .any(|id| target["url"] == format!("{EXTENSION_SCHEME}{id}{COMPANION_WORKER}"))
+        })
+        .count();
+    assert_eq!(workers, usize::from(on), "{answer}");
+
+    socket.close(None).await.unwrap();
+    app.shutdown().await;
 }
 
 #[tokio::test]

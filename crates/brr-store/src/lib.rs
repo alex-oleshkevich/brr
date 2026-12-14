@@ -106,6 +106,7 @@ impl Store {
             M::up(include_str!("migrations/0010_mcp_calls.sql")),
             M::up(include_str!("migrations/0011_profile_last_tabs.sql")),
             M::up(include_str!("migrations/0012_oauth.sql")),
+            M::up(include_str!("migrations/0013_companion_on.sql")),
         ])
         .to_latest(&mut conn)
         .map_err(internal)?;

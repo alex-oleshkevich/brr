@@ -15,6 +15,7 @@ use crate::{app::App, mcp};
 mod artifacts;
 pub(crate) mod auth;
 mod cdp;
+mod logs;
 mod metrics;
 mod oauth;
 mod oneshot;
@@ -46,6 +47,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(ops::routes())
         .merge(auth::routes())
         .merge(artifacts::routes())
+        .merge(logs::routes())
         .merge(oneshot::routes())
         .merge(cdp::routes())
         .merge(relay::routes())

@@ -6,8 +6,8 @@ use serde_json::Value;
 
 use crate::{
     id::{
-        ArtifactId, BackupId, BuildId, ClientId, CredentialId, ExtensionId, InstanceId, LeaseId,
-        ProfileId, ProxyId, TabId,
+        ArtifactId, BackupId, BuildId, ClientId, CredentialId, ExtensionId, HostId, InstanceId,
+        LeaseId, ProfileId, ProxyId, TabId,
     },
     model::{
         AdmissionOutcome, ArtifactKind, BuildSource, ClientEndReason, ClientKind, HumanReason,
@@ -30,6 +30,7 @@ pub enum SubjectType {
     Extension,
     Artifact,
     Proxy,
+    Host,
     System,
 }
 
@@ -327,6 +328,14 @@ pub enum EventData {
         country: Option<String>,
         latency_ms: Option<u64>,
     },
+    #[serde(rename = "host.unreachable")]
+    HostUnreachable {
+        host_id: HostId,
+        name: String,
+        error: Option<String>,
+    },
+    #[serde(rename = "host.recovered")]
+    HostRecovered { host_id: HostId, name: String },
     #[serde(rename = "limits.changed")]
     LimitsChanged { keys: Vec<String> },
     #[serde(rename = "settings.changed")]
@@ -390,6 +399,8 @@ impl EventData {
             EventData::BitwardenSynced { .. } => "bitwarden.synced",
             EventData::BitwardenSyncFailed { .. } => "bitwarden.sync_failed",
             EventData::ProxyHealth { .. } => "proxy.health",
+            EventData::HostUnreachable { .. } => "host.unreachable",
+            EventData::HostRecovered { .. } => "host.recovered",
             EventData::LimitsChanged { .. } => "limits.changed",
             EventData::SettingsChanged { .. } => "settings.changed",
             EventData::AuthKeyRotated { .. } => "auth.key_rotated",
@@ -448,6 +459,8 @@ impl EventData {
                 subject(SubjectType::Artifact, artifact_id)
             }
             EventData::ProxyHealth { proxy_id, .. } => subject(SubjectType::Proxy, proxy_id),
+            EventData::HostUnreachable { host_id, .. }
+            | EventData::HostRecovered { host_id, .. } => subject(SubjectType::Host, host_id),
             EventData::MemoryPressure { .. } => subject(SubjectType::System, "memory"),
             EventData::SweepCompleted { .. } => subject(SubjectType::System, "retention"),
             EventData::CaptchaBudgetExhausted { .. } => subject(SubjectType::System, "captcha"),

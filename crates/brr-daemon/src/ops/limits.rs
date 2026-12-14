@@ -251,7 +251,7 @@ fn queue(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
         parse::<Empty>(input)?;
 
         output(&QueueOutput {
-            queue: ctx.app.admission.queue().await,
+            queue: ctx.app.admission.queue(&ctx.app).await,
         })
     }
     .boxed()

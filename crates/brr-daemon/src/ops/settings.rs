@@ -12,6 +12,7 @@ use serde_json::Value;
 use super::{OpRegistration, find_mcp, invalid, output, parse};
 use crate::{
     app::Ctx,
+    internal,
     services::{backups::PASSPHRASE_SECRET, sandbox},
 };
 
@@ -22,6 +23,7 @@ const RESTART_REQUIRED: [&str; 4] = [
     "server.public_url",
     "server.extension_id",
 ];
+const SERVER_PREFIX: &str = "server.";
 const SANDBOX_MODE: &str = "sandbox.mode";
 const DISABLED_TOOLS: &str = "mcp.disabled_tools";
 
@@ -75,6 +77,9 @@ struct SettingsOutput {
     settings: Settings,
     sources: BTreeMap<String, String>,
     secrets: BTreeMap<String, SecretStatus>,
+    // Keys that take effect only after a daemon restart, and those of them changed since this one started.
+    restart_required: Vec<String>,
+    restart_pending: Vec<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -99,10 +104,24 @@ fn get(ctx: Ctx, input: Value) -> BoxFuture<'static, Result<Value, Error>> {
             ..passphrase
         };
 
+        let settings = ctx.app.settings();
+        let started = serde_json::to_value(&ctx.app.started_server).map_err(internal)?;
+        let current = serde_json::to_value(&settings.server).map_err(internal)?;
+        let restart_pending = RESTART_REQUIRED
+            .iter()
+            .filter(|key| {
+                let field = key.trim_start_matches(SERVER_PREFIX);
+                started.get(field) != current.get(field)
+            })
+            .map(|key| key.to_string())
+            .collect();
+
         output(&SettingsOutput {
-            settings: (*ctx.app.settings()).clone(),
+            settings: (*settings).clone(),
             sources: source_names(&ctx.app.sources()),
             secrets: BTreeMap::from([(PASSPHRASE_SECRET.to_string(), passphrase)]),
+            restart_required: RESTART_REQUIRED.map(String::from).to_vec(),
+            restart_pending,
         })
     }
     .boxed()

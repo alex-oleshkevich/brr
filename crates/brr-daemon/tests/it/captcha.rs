@@ -321,6 +321,40 @@ async fn budget_then_human() {
     assert_eq!(f.budget_events().await.len(), 1);
 }
 
+// The human policy holds the Tab for a person; a solve call pays the provider instead and the
+// person's wait ends.
+#[tokio::test]
+async fn provider_takes_over_a_human_wait() {
+    let Some(f) = fixture().await else {
+        return;
+    };
+    f.set(json!({"api_key": API_KEY, "default_policy": "human"}))
+        .await;
+    let (instance_id, tab_id) = f.launch().await;
+    f.wait_events("tab.awaiting_human", instance_id, 1).await;
+    let input = json!({"tab_id": tab_id});
+    let state = async || f.call("tab.get", input.clone()).await.unwrap()["state"].clone();
+
+    f.fake.reject_results.store(true, Ordering::SeqCst);
+    let failed = f.call("tab.solve_captcha", input.clone()).await;
+    assert_eq!(failed, Err(Error::CaptchaFailed));
+    assert_eq!(state().await, "awaiting_human");
+
+    f.fake.reject_results.store(false, Ordering::SeqCst);
+    let solved = f.call("tab.solve_captcha", input.clone()).await.unwrap();
+
+    assert_eq!(solved["solved_by"], "provider");
+    assert_eq!(f.title(instance_id, tab_id).await, "solved:tok");
+    assert_eq!(state().await, "ready");
+    let results: Vec<Value> = f
+        .solves()
+        .await
+        .iter()
+        .map(|solve| solve["result"].clone())
+        .collect();
+    assert_eq!(results, [json!("solved"), json!("failed")]);
+}
+
 #[tokio::test]
 async fn off_without_key() {
     let Some(f) = fixture().await else {

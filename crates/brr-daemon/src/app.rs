@@ -103,6 +103,8 @@ pub struct App {
     pub mcp_log: McpLog,
     pub http: reqwest::Client,
     pub(crate) auth: Option<Auth>,
+    // The listener and auth were set up from these; a later change waits for a restart.
+    pub(crate) started_server: settings::ServerSettings,
     settings: RwLock<(Arc<Settings>, Sources)>,
     env: Vec<(String, String)>,
     settings_write: Mutex<()>,
@@ -209,6 +211,7 @@ impl App {
             mcp_log,
             http,
             auth,
+            started_server: loaded.0.server.clone(),
             settings: RwLock::new(loaded),
             env: boot.env,
             settings_write: Mutex::new(()),

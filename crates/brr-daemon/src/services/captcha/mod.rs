@@ -53,6 +53,7 @@ pub enum SolvedBy {
 #[derive(Default)]
 pub struct Captcha {
     in_flight: Mutex<HashSet<TabId>>,
+    taking_over: Mutex<HashSet<TabId>>,
     exhausted_day: Mutex<Option<i64>>,
     // Held from the budget check to the reservation, so concurrent flows cannot all pass it.
     budget_gate: AsyncMutex<()>,
@@ -77,13 +78,14 @@ pub struct CachedBalance {
 struct FlowGuard {
     app: Arc<App>,
     tab_id: TabId,
+    taking_over: bool,
 }
 
 impl Drop for FlowGuard {
     fn drop(&mut self) {
         self.app
             .captcha
-            .in_flight
+            .flows(self.taking_over)
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&self.tab_id);
@@ -109,6 +111,14 @@ struct Flow<'a> {
 }
 
 impl Captcha {
+    fn flows(&self, taking_over: bool) -> &Mutex<HashSet<TabId>> {
+        if taking_over {
+            &self.taking_over
+        } else {
+            &self.in_flight
+        }
+    }
+
     // Held weakly: a strong reference would keep the daemon lock after the last owner drops the App.
     pub fn start(app: &Arc<App>) {
         let weak = Arc::downgrade(app);
@@ -189,11 +199,15 @@ pub async fn solve_now(
     let Some(flow) = Flow::detect(app, call).await? else {
         return Ok(None);
     };
-    let Some(_guard) = begin(app, call.tab_id) else {
-        return Err(Error::Conflict {
-            reason: ConflictReason::CaptchaInProgress,
-            detail: None,
-        });
+    let Some(_guard) = begin(app, call.tab_id, false) else {
+        if app
+            .instances
+            .tab_awaits_human(&call.instance_id, &call.tab_id)
+        {
+            return take_over(app, flow).await.map(Some);
+        }
+
+        return Err(in_progress());
     };
     let key = match policy_of(app, call.profile_id, policy).await? {
         CaptchaPolicy::OnDemand | CaptchaPolicy::Auto => Some(api_key(app).await?),
@@ -204,11 +218,35 @@ pub async fn solve_now(
     Ok(Some((flow.detected, solved_by)))
 }
 
-// At most one flow per Tab once a captcha is found: a Tab already in one is skipped.
-fn begin(app: &Arc<App>, tab_id: TabId) -> Option<FlowGuard> {
+// The flow holding the Tab waits for a person: the provider solves in its place, and the person's
+// wait ends as if they had solved it. A failed solve leaves the Tab waiting.
+async fn take_over(app: &Arc<App>, flow: Flow<'_>) -> Result<(Detected, SolvedBy), Error> {
+    let call = flow.call;
+    let Some(_guard) = begin(app, call.tab_id, true) else {
+        return Err(in_progress());
+    };
+    let key = api_key(app).await?;
+
+    flow.solve_and_apply(&key).await?;
+    app.instances
+        .human_done(app, &call.instance_id, &call.tab_id)
+        .await?;
+
+    Ok((flow.detected, SolvedBy::Provider))
+}
+
+fn in_progress() -> Error {
+    Error::Conflict {
+        reason: ConflictReason::CaptchaInProgress,
+        detail: None,
+    }
+}
+
+// At most one flow per Tab once a captcha is found, and one takeover of its human wait.
+fn begin(app: &Arc<App>, tab_id: TabId, taking_over: bool) -> Option<FlowGuard> {
     let fresh = app
         .captcha
-        .in_flight
+        .flows(taking_over)
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(tab_id);
@@ -216,6 +254,7 @@ fn begin(app: &Arc<App>, tab_id: TabId) -> Option<FlowGuard> {
     fresh.then(|| FlowGuard {
         app: Arc::clone(app),
         tab_id,
+        taking_over,
     })
 }
 
@@ -239,7 +278,7 @@ async fn on_load(app: &Arc<App>, instance_id: InstanceId, tab_id: TabId) -> Resu
     let Some(flow) = Flow::detect(app, &call).await? else {
         return Ok(());
     };
-    let Some(_guard) = begin(app, tab_id) else {
+    let Some(_guard) = begin(app, tab_id, false) else {
         return Ok(());
     };
     app.events

@@ -22,6 +22,7 @@ pub mod instances;
 pub mod leases;
 pub mod login;
 pub mod login_checks;
+pub mod logs;
 pub mod mcp_log;
 pub mod oneshot;
 pub mod profiles;

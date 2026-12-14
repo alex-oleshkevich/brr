@@ -137,6 +137,8 @@ async fn settings_set() {
     let got = call(&app, "settings.get", json!({})).await.unwrap();
 
     assert_eq!(set["restart_required"], json!(["server.bind"]));
+    assert_eq!(got["restart_pending"], json!(["server.bind"]));
+    assert_eq!(got["restart_required"].as_array().unwrap().len(), 4);
     assert_eq!(got["settings"]["ui"]["theme"], "dark");
     assert_eq!(got["sources"][THEME_KEY], "file");
     assert_eq!(got["sources"]["limits.mode"], "default");
