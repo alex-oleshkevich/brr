@@ -55,7 +55,7 @@
   {#if log.error?.code === 'NotFound' && !log.data}
     <EmptyState
       title="There is no {name}"
-      description={instanceId ? 'brr keeps no log for an attached browser, and an old log may have been cleaned up.' : 'brr writes its log when it runs in the background, started with brr daemon start.'}
+      description={instanceId ? 'brr keeps no log for an attached browser, and an old log may have been cleaned up.' : 'This daemon writes no log file. Started with brr daemon start it does; in a container its log is the container output.'}
     />
   {:else if log.error && !log.data}
     <EmptyState tone="danger" title="Couldn't read the {name}" description={log.error.message}>

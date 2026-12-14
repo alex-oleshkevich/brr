@@ -183,7 +183,7 @@
   </div>
   </DetailLayout>
 {:else if instance.error && !inst}
-  {#if instance.error.code === 'NotFound'}
+  {#if instance.error.code === 'NotFound' || instance.error.code === 'InvalidArgument'}
     <EmptyState level={1} title="Browser not found" description="It may have been removed.">
       {#snippet action()}<Button href="/browsers">Back to browsers</Button>{/snippet}
     </EmptyState>

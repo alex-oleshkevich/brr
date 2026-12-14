@@ -220,6 +220,20 @@ async fn login_page_is_public_and_refuses_framing() {
 }
 
 #[tokio::test]
+async fn theme_script_is_public_so_the_login_page_gets_its_theme() {
+    let (_dir, app) = keyed_app(&[]).await;
+    let addr = listen_gated(&app).await;
+
+    let script = client()
+        .get(format!("http://{addr}/theme.js"))
+        .send()
+        .await
+        .unwrap();
+
+    assert_ne!(script.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn login_sets_a_session_cookie_and_logout_clears_it() {
     let (_dir, app) = keyed_app(&[]).await;
     let addr = listen_gated(&app).await;

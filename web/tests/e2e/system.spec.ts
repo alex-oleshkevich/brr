@@ -331,7 +331,7 @@ test('the browser detail Browser log row opens the log viewer', async ({ page, p
 test.describe('at 390 px', () => {
   test.use({ viewport: NARROW });
 
-  for (const route of ['/captcha', '/agents/connect', '/agents/clients', '/agents/tools', '/hosts', '/storage', '/health']) {
+  for (const route of ['/events', '/captcha', '/agents/connect', '/agents/clients', '/agents/tools', '/hosts', '/storage', '/health']) {
     test(`${route} has no sideways scroll`, async ({ page, pageErrors }) => {
       await page.goto(route);
       await ready(page);

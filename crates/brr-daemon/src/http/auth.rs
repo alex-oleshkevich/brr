@@ -46,6 +46,7 @@ const LOGIN_PATH: &str = "/login";
 const LOGIN_API_PATH: &str = "/auth/login";
 const LOGOUT_PATH: &str = "/auth/logout";
 const FAVICON_PATH: &str = "/favicon.png";
+const THEME_PATH: &str = "/theme.js";
 const ASSETS_PREFIX: &str = "/_app/";
 const ARTIFACT_PREFIX: &str = "/v1/a/";
 const MCP_PREFIX: &str = "/mcp/";
@@ -71,9 +72,10 @@ const NO_FRAME_ANCESTORS: &str = "frame-ancestors 'none'";
 const SAME_ORIGIN: &str = "same-origin";
 // Only the query is used: Url builds the encoded `next` parameter.
 const LOGIN_URL: &str = "http://brr/login";
-const PUBLIC: [(Method, &str); 10] = [
+const PUBLIC: [(Method, &str); 11] = [
     (Method::GET, LOGIN_PATH),
     (Method::GET, FAVICON_PATH),
+    (Method::GET, THEME_PATH),
     (Method::POST, LOGIN_API_PATH),
     (Method::GET, AUTHORIZATION_SERVER_PATH),
     (Method::GET, PROTECTED_RESOURCE_PATH),

@@ -148,7 +148,7 @@
 <div class="stack">
   <div class="tools-head">
     <p class="summary">{tools.data && form.settings ? `Agents see ${effectiveTools} of ${tools.data.length} tools.` : ''}</p>
-    <div class="filter"><Input label="Filter tools" type="search" bind:value={toolFilter} /></div>
+    <div class="filter"><Input label="Filter tools" type="search" placeholder="Name or description" bind:value={toolFilter} /></div>
   </div>
   {#if form.loadError}
     <EmptyState tone="danger" title="Couldn't load settings" description={form.loadError.message}>
