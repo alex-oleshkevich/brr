@@ -1,78 +1,81 @@
+<p align="center">
+  <img src="docs/images/mascot.svg" width="180" alt="The brr mascot: a small browser window shivering in a woolly hat and a scarf">
+</p>
+
 # brr
 
-brr is a daemon that installs real browsers, runs them from saved profiles and keeps track of their tabs. You drive it from a terminal, from an AI agent over MCP, from your own code over REST, or from the web UI it serves. It is for people who automate the web and for coding agents that need a real browser, on a laptop or on a Linux server.
+## Introduction
 
-- Installs Chromium-family browsers (Google Chrome, Chrome for Testing, Chromium, Brave, Edge and others) and Camoufox, a Firefox-based anti-detect browser.
-- Profiles keep cookies, logins and settings between runs, or start fresh each time.
-- Every action is a CLI command, an MCP tool and a REST route.
-- Closes browsers that sit idle and limits how many run at once.
-- Proxies and proxy pools, with traffic counted per profile and per proxy.
-- An encrypted vault for site logins, plus Bitwarden; agents can log in without seeing the password.
-- Optional Docker sandbox for each browser, and remote machines that run browsers over SSH.
-- Web UI with a live view, so a person can step in to solve a captcha or log in.
+brr installs real browsers, runs them from saved profiles and keeps track of their tabs. You may drive it from your terminal, from an AI agent over MCP, from your own code over REST, or from its web UI.
 
-## Install
+A profile keeps its cookies and logins between runs, or starts clean every time if you prefer. brr works with Chrome, Chromium, Brave, Edge and Camoufox, a Firefox-based browser made to avoid bot detection. It closes browsers that sit idle and limits how many run at once.
 
-Linux on x86_64 or aarch64:
+You may also give profiles a proxy, isolate each browser in Docker, or run browsers on another machine over SSH. Logins live in an encrypted vault or in Bitwarden, so an agent can log in without seeing the password. When a site shows a captcha, you can take over the tab from the web UI.
+
+## Installation
+
+brr runs on Linux, on x86_64 and aarch64:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/alex-oleshkevich/brr/main/install.sh | sh
 ```
 
-This puts `brr` in `~/.local/bin`. Set `BRR_INSTALL_DIR` to install somewhere else, or `BRR_VERSION=0.1.0` to pin a version.
-
-From source (needs Rust 1.96 or newer, bun and just):
-
-```sh
-just install
-```
+The installer places `brr` in `~/.local/bin`. You may set `BRR_INSTALL_DIR` to install it elsewhere, or `BRR_VERSION` to pick a version. To build from source instead, run `just install`; you will need Rust 1.96 or newer, bun and just.
 
 ## Quick start
 
+First, install a browser. The download runs in the background, so wait until `build list` says `installed`:
+
 ```sh
-brr build install --source chrome       # download Google Chrome
-brr build list                          # repeat until the build says "installed"
-brr profile create my-first --template chromium-headless
-brr profile launch my-first --url https://example.com
-TAB=$(brr tab list --json | jq -r '.tabs[0].id')
-brr tab get-markdown --tab-id "$TAB"
+brr build install --source chrome
+brr build list
 ```
 
-The first brr command starts the daemon. Open http://127.0.0.1:9898 to see the running browser in the web UI.
+Next, create a profile and launch it:
 
-## Documentation
+```sh
+brr profile create my-first --template chromium-headless
+brr profile launch my-first --url https://example.com
+```
 
-Tutorial:
+The `launch` command prints the id of the tab it opened, which you may pass to any `tab` command:
 
-- [Your first browser](docs/tutorial.md)
+```sh
+brr tab get-markdown --tab-id 01M7NBVMKF44AM0TJ1HNPB6MA3
+```
 
-How-to guides:
+While the browser is running, you may watch it at http://127.0.0.1:9898. If you only need to read one page, you may skip the profile:
 
-- [Run brr as a service](docs/how-to/run-as-a-service.md)
-- [Connect an AI agent](docs/how-to/connect-an-ai-agent.md)
-- [Isolate browsers in Docker](docs/how-to/isolate-browsers-in-docker.md)
-- [Run browsers on another machine](docs/how-to/add-a-remote-host.md)
-- [Use a proxy](docs/how-to/use-a-proxy.md)
-- [Save logins](docs/how-to/save-logins.md)
-- [Run brr itself in Docker](deploy/README.md)
-- [Drive your everyday Chrome with the companion extension](extension/README.md)
+```sh
+brr shot markdown https://example.com
+```
 
-Reference:
+Add `--help` to any command to see its options and examples.
 
-- [CLI](docs/reference/cli.md)
-- [Configuration](docs/reference/configuration.md)
-- [HTTP API and MCP endpoint](docs/reference/http-api.md)
+## Connecting an AI agent
 
-Explanation:
-
-- [Concepts](docs/explanation/concepts.md)
-- [Security model](docs/explanation/security.md)
-- [Glossary](GLOSSARY.md)
+To give your agent a browser, add the `brr mcp` command to its MCP servers. The [agent documentation](docs/how-to/connect-an-ai-agent.md) shows the configuration for Claude Code, Codex and other clients.
 
 ## Security
 
-By default brr has no authentication: anyone who can reach its port, including web pages open in your own browser, can launch browsers, run JavaScript in your logged-in profiles and use your stored logins. It listens on 127.0.0.1 by default. To reach it from other machines, put an operator key in `$XDG_CONFIG_HOME/brr/operator.key` (43 base64url characters, mode 600) and set `server.public_url`: every network request then needs the key, a signed-in UI session or an OAuth token, while the CLI keeps using the unix socket. See [Security model](docs/explanation/security.md).
+> [!WARNING]
+> By default, brr has no authentication. Anyone who can reach its port, including web pages open in your own browser, can control your logged-in profiles and use your stored logins.
+
+For this reason, brr listens on `127.0.0.1` unless you change it. Before opening it to other machines, you should [set up an operator key](docs/explanation/security.md).
+
+## Learning brr
+
+If you are new to brr, start with the [tutorial](docs/tutorial.md) and the main [concepts](docs/explanation/concepts.md). The guides cover common tasks:
+
+- [Running brr as a service](docs/how-to/run-as-a-service.md) or [in Docker](deploy/README.md)
+- [Isolating browsers in Docker](docs/how-to/isolate-browsers-in-docker.md)
+- [Running browsers on another machine](docs/how-to/add-a-remote-host.md)
+- [Using a proxy](docs/how-to/use-a-proxy.md)
+- [Saving logins](docs/how-to/save-logins.md)
+- [Driving your everyday Chrome](extension/README.md)
+
+You may also consult the [CLI](docs/reference/cli.md), [configuration](docs/reference/configuration.md) and [HTTP API](docs/reference/http-api.md) references, or the [glossary](GLOSSARY.md).
 
 ## License
 
-BSD-3-Clause. See [LICENSE](LICENSE).
+brr is open-source software licensed under the [BSD-3-Clause license](LICENSE).

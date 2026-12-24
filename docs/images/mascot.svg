@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 240" role="img" aria-labelledby="t d">
+  <title id="t">brr mascot</title>
+  <desc id="d">A small browser window shivering in a woolly hat and a scarf</desc>
+
+  <g fill="none" stroke="#4fb0b3" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M30 96q-10 9 0 18t0 18"/>
+    <path d="M12 104q-7 6 0 13t0 13"/>
+    <path d="M230 96q10 9 0 18t0 18"/>
+    <path d="M248 104q7 6 0 13t0 13"/>
+  </g>
+
+  <g stroke="#17484c" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M90 200h26v31H84q-8 0-8-8t14-10z" fill="#4fb0b3"/>
+    <path d="M160 200h-26v31h32q8 0 8-8t-14-10z" fill="#4fb0b3"/>
+
+    <rect x="50" y="66" width="160" height="142" rx="24" fill="#eefafa"/>
+    <path d="M50 102V90a24 24 0 0 1 24-24h112a24 24 0 0 1 24 24v12z" fill="#3f9da0"/>
+
+    <path d="M78 66q2-44 52-44t52 44z" fill="#ee7557"/>
+    <path d="M112 25q-8 18-8 38M148 25q8 18 8 38" fill="none" stroke="#c9553a" stroke-width="5"/>
+    <rect x="68" y="54" width="124" height="22" rx="11" fill="#fff4ea"/>
+    <circle cx="130" cy="17" r="13" fill="#fff4ea"/>
+  </g>
+
+  <g fill="#eefafa">
+    <circle cx="72" cy="89" r="5"/>
+    <circle cx="88" cy="89" r="5"/>
+    <circle cx="104" cy="89" r="5"/>
+  </g>
+
+  <g fill="none" stroke="#17484c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M84 121l16-6M176 121l-16-6"/>
+  </g>
+  <g fill="#17484c">
+    <ellipse cx="96" cy="137" rx="8" ry="10"/>
+    <ellipse cx="164" cy="137" rx="8" ry="10"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="99" cy="133" r="3"/>
+    <circle cx="167" cy="133" r="3"/>
+  </g>
+  <g fill="#f6a794">
+    <ellipse cx="79" cy="152" rx="9" ry="5"/>
+    <ellipse cx="181" cy="152" rx="9" ry="5"/>
+  </g>
+  <path d="M112 153l6-5 6 5 6-5 6 5 6-5 6 5" fill="none" stroke="#17484c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g stroke="#17484c" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M182 184h27l11 36-28 5z" fill="#d9614a"/>
+    <rect x="40" y="168" width="180" height="26" rx="13" fill="#ee7557"/>
+  </g>
+  <path d="M192 212l22-4" stroke="#fff4ea" stroke-width="6"/>
+  <path d="M66 171v20M98 171v20M130 171v20M162 171v20" stroke="#fff4ea" stroke-width="6"/>
+</svg>

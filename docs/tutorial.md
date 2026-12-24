@@ -2,7 +2,7 @@
 
 In this tutorial you install a browser with brr, start it from a profile, read a web page through it, take a screenshot, look at it in the web UI and then stop it. It takes about five minutes, most of it waiting for the browser download.
 
-You need `brr` installed (see the [README](../README.md#install)) and `jq` for one step.
+You need `brr` installed (see the [README](../README.md#installation)) and `jq` for one step.
 
 ## 1. Start the daemon
 
