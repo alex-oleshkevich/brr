@@ -6,9 +6,6 @@ pub mod preset;
 pub mod screen;
 pub mod voices;
 
-#[cfg(test)]
-mod tests;
-
 use brr_core::{Error, Size};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};

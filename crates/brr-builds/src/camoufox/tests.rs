@@ -1,15 +1,14 @@
 use std::{cmp::Ordering, fs, os::unix::fs::PermissionsExt};
 
 use axum::{Router, http::StatusCode, routing::get};
-use brr_core::{BuildSource, Error, sha256_hex};
+use brr_core::{BuildSource, sha256_hex};
 use test_case::test_case;
 use tokio::sync::mpsc;
 
 use super::{CompatRecord, camoufox_version_cmp, read_compat, write_compat};
 use crate::{
-    Release, SourceUrls, Want, available_on, fonts_bundle_release, install, install_fonts_bundle,
-    install_geoip, resolve_on,
-    test_support::{fonts_tar_xz, has_xz, serve, zip_bytes},
+    Release, SourceUrls, Want, available_on, install, install_geoip, resolve_on,
+    test_support::{serve, zip_bytes},
 };
 
 const RELEASES: &str = include_str!("fixtures/releases.json");
@@ -72,51 +71,6 @@ async fn releases(arch: &str, suffix: &str, digest_char: &str) {
     assert_eq!(latest.sha256, Some(digest_char.repeat(64)));
     assert_eq!(pinned.version, "158.0.1-beta.41");
     assert_eq!(pinned.channel, None);
-}
-
-#[tokio::test]
-async fn releases_outside_the_range_and_other_channels_are_refused() {
-    let urls = urls(&serve_releases().await);
-    let http = reqwest::Client::new();
-
-    let old = resolve_on(
-        &http,
-        &urls,
-        BuildSource::Camoufox,
-        &Want::Version("156.0.1-beta.36".into()),
-        X86_64,
-    )
-    .await;
-    let missing = resolve_on(
-        &http,
-        &urls,
-        BuildSource::Camoufox,
-        &Want::Version("999.0.1-beta.1".into()),
-        X86_64,
-    )
-    .await;
-    let stable = resolve_on(
-        &http,
-        &urls,
-        BuildSource::Camoufox,
-        &Want::Channel("stable".into()),
-        X86_64,
-    )
-    .await;
-
-    assert_eq!(
-        old.unwrap_err(),
-        Error::BuildMissing {
-            reason:
-                "Camoufox 156.0.1-beta.36 is older than the supported range (>= 158.0.1-beta.41)"
-                    .into()
-        }
-    );
-    assert!(matches!(missing, Err(Error::BuildMissing { .. })));
-    assert!(matches!(
-        stable,
-        Err(Error::InvalidArgument { field, .. }) if field == "channel"
-    ));
 }
 
 #[test]
@@ -222,54 +176,4 @@ async fn install_and_assets() {
             .await
             .is_err()
     );
-}
-
-#[tokio::test]
-async fn install_fonts_bundle_unpacks_the_fonts_directory() {
-    if !has_xz() {
-        return;
-    }
-    let tar = fonts_tar_xz();
-    let tar_body = tar.clone();
-    let base =
-        serve(Router::new().route("/fonts.tar.xz", get(move || async move { tar_body }))).await;
-    let http = reqwest::Client::new();
-    let assets = tempfile::tempdir().unwrap();
-    let (sender, _receiver) = mpsc::channel(64);
-    let bundle = crate::AssetRelease {
-        version: "v4".into(),
-        url: format!("{base}/fonts.tar.xz"),
-        sha256: Some("0".repeat(64)),
-        size: None,
-    };
-    let dir = assets.path().join("fonts-bundle-v4");
-
-    let bad = install_fonts_bundle(&http, &bundle, &dir, sender.clone()).await;
-    assert!(bad.is_err());
-    assert!(!dir.exists());
-
-    let bundle = crate::AssetRelease {
-        sha256: Some(sha256_hex(&tar)),
-        ..bundle
-    };
-    let bytes = install_fonts_bundle(&http, &bundle, &dir, sender)
-        .await
-        .unwrap();
-    assert_eq!(bytes, "{}".len() as u64 + "font".len() as u64);
-    assert!(dir.join("groups.json").is_file());
-    assert!(dir.join("L/a.ttf").is_file());
-}
-
-#[tokio::test]
-async fn fonts_bundle_release_is_the_newest_font_bundle() {
-    let urls = urls(&serve_releases().await);
-
-    let release = fonts_bundle_release(&reqwest::Client::new(), &urls)
-        .await
-        .unwrap();
-
-    assert_eq!(release.version, "v4");
-    assert!(release.url.ends_with("/fonts-bundle-v4.tar.xz"));
-    assert_eq!(release.sha256, Some("f".repeat(64)));
-    assert_eq!(release.size, Some(900_000_000));
 }

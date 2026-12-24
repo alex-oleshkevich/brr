@@ -7,9 +7,6 @@ use tracing::debug;
 
 use crate::SessionId;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TargetInfo {

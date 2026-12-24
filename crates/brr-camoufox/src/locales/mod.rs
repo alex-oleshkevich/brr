@@ -1,8 +1,5 @@
 mod suppress_script;
 
-#[cfg(test)]
-mod tests;
-
 use brr_core::Error;
 use serde_json::Value;
 

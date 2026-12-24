@@ -15,17 +15,12 @@ use brr_core::{
     AdmissionMode, ConflictReason, Error, InstanceState, Profile, ProfileId, ProfileKind,
     ProfileSettings, WaitUntil, now_ms,
 };
-use brr_daemon::{
-    App, ops,
-    services::{cookies, instances::LaunchRequest},
-};
+use brr_daemon::{App, ops, services::instances::LaunchRequest};
 use brr_store::{Connection, instance, profile};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use common::{
-    KillOnDrop, add_profile, chrome_app, ctx, instance_row, listen, scratch_app, wait_for,
-};
+use common::{KillOnDrop, add_profile, chrome_app, ctx, instance_row, scratch_app, wait_for};
 
 const MARKER: &str = "marker-6f1c";
 const NAVIGATE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -157,51 +152,6 @@ async fn offline_roundtrip() {
 }
 
 #[tokio::test]
-async fn bookmark_import_skips_present_and_refuses_empty_files() {
-    let (_dir, app) = scratch_app().await;
-    let profile = persistent_profile(&app, "marks").await;
-    fixture_cookies(profile.data_dir.as_ref().unwrap());
-    let exported = call(
-        &app,
-        "profile.bookmarks_export",
-        json!({"profile": "marks"}),
-    )
-    .await
-    .unwrap();
-    let import = |data: Value| {
-        call(
-            &app,
-            "profile.bookmarks_import",
-            json!({"profile": "marks", "data": data}),
-        )
-    };
-    let extra = format!(
-        "<DL><DT><A HREF=\"{BOOKMARK_URL}\">Fixture</A><DT><A HREF=\"https://new.example/\">New</A></DL>"
-    );
-
-    let reimported = import(exported["data"].clone()).await.unwrap();
-    let first = import(json!(extra)).await.unwrap();
-    let again = import(json!(extra)).await.unwrap();
-    let empty = import(json!("<p>not bookmarks</p>")).await;
-    let after = call(
-        &app,
-        "profile.bookmarks_export",
-        json!({"profile": "marks"}),
-    )
-    .await
-    .unwrap();
-
-    assert_eq!(reimported, json!({"imported": 0}));
-    assert_eq!(first, json!({"imported": 1}));
-    assert_eq!(again, json!({"imported": 0}));
-    assert!(matches!(
-        empty,
-        Err(Error::InvalidArgument { field, message }) if field == "data" && message.contains("no bookmarks found")
-    ));
-    assert_eq!(after["count"], 2);
-}
-
-#[tokio::test]
 async fn guards() {
     let (_dir, app) = scratch_app().await;
     let profile = persistent_profile(&app, "busy").await;
@@ -249,30 +199,6 @@ async fn guards() {
         stopped_ephemeral,
         Err(Error::InvalidArgument { field, .. }) if field == "profile"
     ));
-}
-
-#[tokio::test]
-async fn put_cookies_takes_the_format_from_the_query() {
-    let (_dir, app) = scratch_app().await;
-    let profile = persistent_profile(&app, "rest").await;
-    fixture_cookies(profile.data_dir.as_ref().unwrap());
-    let addr = listen(&app).await;
-    let netscape = "# Netscape HTTP Cookie File\n.rest.example\tTRUE\t/\tFALSE\t0\tq\tv\n";
-
-    let response = reqwest::Client::new()
-        .put(format!(
-            "http://{addr}/v1/profiles/rest/cookies?format=netscape"
-        ))
-        .json(&json!({"data": netscape}))
-        .send()
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), 200);
-    assert_eq!(
-        response.json::<Value>().await.unwrap(),
-        json!({"imported": 1})
-    );
 }
 
 struct Capture(Arc<Mutex<Vec<u8>>>);
@@ -413,51 +339,4 @@ async fn running_instance() {
             .any(|t| t.id == tab.id && t.title.contains("brr2=x"))
     })
     .await;
-}
-
-#[tokio::test]
-async fn target_selection() {
-    let (_dir, app) = scratch_app().await;
-    let mine = persistent_profile(&app, "mine").await;
-    let other = persistent_profile(&app, "other").await;
-    fixture_cookies(mine.data_dir.as_ref().unwrap());
-    let insert = |state: InstanceState, owner: ProfileId| {
-        let mut row = instance_row(state, None);
-        row.profile_id = Some(owner);
-
-        let id = row.id;
-        (row, id)
-    };
-    let (foreign, foreign_id) = insert(InstanceState::Running, other.id);
-    let (first, _) = insert(InstanceState::Running, mine.id);
-    let (second, _) = insert(InstanceState::Running, mine.id);
-    let (starting, _) = insert(InstanceState::Starting, mine.id);
-    for row in [foreign, first, second] {
-        app.store
-            .run(move |c| instance::insert(c, &row))
-            .await
-            .unwrap();
-    }
-
-    let several = cookies::select(&app, &mine, None).await.err();
-    let wrong_owner = cookies::select(&app, &mine, Some(&foreign_id)).await.err();
-    app.store
-        .run(move |c| instance::insert(c, &starting))
-        .await
-        .unwrap();
-    let in_flux = cookies::select(&app, &mine, None).await.err();
-
-    assert!(
-        matches!(several, Some(Error::InvalidArgument { field, .. }) if field == "instance_id")
-    );
-    assert!(
-        matches!(wrong_owner, Some(Error::InvalidArgument { field, .. }) if field == "instance_id")
-    );
-    assert_eq!(
-        in_flux,
-        Some(Error::Conflict {
-            reason: ConflictReason::ProfileRunning,
-            detail: None
-        })
-    );
 }

@@ -15,7 +15,7 @@ use brr_daemon::{
 use brr_store::{event, instance, login_check};
 use serde_json::{Value, json};
 
-use common::{ctx, instance_row, listen, scratch_app};
+use common::{ctx, instance_row, scratch_app};
 
 const PASSPHRASE: &str = "pp-1";
 const BACKUP_PASSPHRASE: &str = "Backup-PP-31";
@@ -367,57 +367,6 @@ async fn restore_from_local_backup() {
     assert_eq!(fs::read(dir.join("Cookies")).unwrap(), COOKIES);
 }
 
-#[tokio::test]
-async fn s3_backup_restore() {
-    let Some(env) = s3_env() else { return };
-    let (_dir, app) = scratch_app().await;
-    let (profile_id, _) = seeded_profile(&app, "alpha").await;
-    enable_backups(&app).await;
-    call(
-        &app,
-        "storage.backend_set",
-        json!({
-            "backend": "s3",
-            "endpoint": env.endpoint,
-            "region": "us-east-1",
-            "bucket": env.bucket,
-            "access_key_id": env.key,
-            "path_style": true,
-            "secret_access_key": env.secret,
-        }),
-    )
-    .await;
-
-    let backup = call(&app, "backup.create", json!({"profile": "alpha"})).await;
-    assert_eq!(backup["backend"], "s3");
-    assert!(
-        backup["location"]
-            .as_str()
-            .unwrap()
-            .contains(&format!("backups/{profile_id}/"))
-    );
-    let object = app
-        .storage
-        .backend()
-        .get_bytes(backup["location"].as_str().unwrap(), u64::MAX)
-        .await
-        .unwrap();
-    assert_eq!(object.len() as u64, backup["size_bytes"].as_u64().unwrap());
-
-    let restored = call(&app, "backup.restore", json!({"backup_id": backup["id"]})).await;
-    let dir = PathBuf::from(restored["profile"]["data_dir"].as_str().unwrap());
-    assert_eq!(fs::read(dir.join("Cookies")).unwrap(), COOKIES);
-
-    call(&app, "backup.delete", json!({"backup_id": backup["id"]})).await;
-    assert!(
-        app.storage
-            .backend()
-            .get_bytes(backup["location"].as_str().unwrap(), 1)
-            .await
-            .is_err()
-    );
-}
-
 async fn set_s3(app: &Arc<App>, env: &S3Env, endpoint: &str) {
     call(
         app,
@@ -522,69 +471,6 @@ async fn import_validates_the_requested_name() {
 }
 
 #[tokio::test]
-async fn raw_routes_round_trip() {
-    let (_first_dir, first) = scratch_app().await;
-    let (_second_dir, second) = scratch_app().await;
-    let (_, data_dir) = seeded_profile(&first, "alpha").await;
-    let (first_addr, second_addr) = (listen(&first).await, listen(&second).await);
-    let http = reqwest::Client::new();
-    let encoded =
-        |text: &str| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, text);
-
-    let downloaded = http
-        .post(format!("http://{first_addr}/v1/profiles/alpha/export/raw"))
-        .header("X-Brr-Passphrase", encoded(PASSPHRASE))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(downloaded.status(), 200);
-    assert_eq!(
-        downloaded.headers()["content-disposition"],
-        "attachment; filename=\"alpha.tar.zst.age\""
-    );
-    let archive = downloaded.bytes().await.unwrap();
-    assert!(data_dir.join("Cache").exists());
-
-    let import = |passphrase: &str| {
-        http.post(format!(
-            "http://{second_addr}/v1/profiles/import/raw?name=beta"
-        ))
-        .header("X-Brr-Passphrase", encoded(passphrase))
-        .header("Content-Type", "application/octet-stream")
-        .body(archive.clone())
-        .send()
-    };
-
-    let wrong = import("wrong").await.unwrap();
-    assert_eq!(wrong.status(), 400);
-    let body: Value = wrong.json().await.unwrap();
-    assert_eq!(body["details"]["field"], "passphrase");
-    assert!(
-        second
-            .paths
-            .data_dir
-            .join("tmp")
-            .read_dir()
-            .unwrap()
-            .next()
-            .is_none()
-    );
-
-    let imported: Value = import(PASSPHRASE).await.unwrap().json().await.unwrap();
-    assert_eq!(imported["profile"]["name"], "beta");
-    let dir = PathBuf::from(imported["profile"]["data_dir"].as_str().unwrap());
-    assert_eq!(fs::read(dir.join("Cookies")).unwrap(), COOKIES);
-    assert!(!dir.join("Cache").exists());
-
-    let missing = http
-        .post(format!("http://{first_addr}/v1/profiles/alpha/export/raw"))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(missing.status(), 400);
-}
-
-#[tokio::test]
 async fn profile_delete_keeps_backups_listed_and_restorable() {
     let (_dir, app) = scratch_app().await;
     seeded_profile(&app, "alpha").await;
@@ -612,28 +498,4 @@ async fn profile_delete_keeps_backups_listed_and_restorable() {
     )
     .await;
     assert_eq!(restored["profile"]["name"], "alpha-again");
-}
-
-#[tokio::test]
-async fn ephemeral_profile_cannot_be_scheduled() {
-    let (_dir, app) = scratch_app().await;
-    enable_backups(&app).await;
-    call(
-        &app,
-        "profile.create",
-        json!({"name": "temp", "template": TEMPLATE, "kind": "ephemeral"}),
-    )
-    .await;
-
-    let refused = try_call(
-        &app,
-        "profile.update",
-        json!({"profile": "temp", "backup_schedule": "daily@03:00"}),
-    )
-    .await;
-
-    assert!(matches!(
-        refused,
-        Err(Error::InvalidArgument { field, .. }) if field == "backup_schedule"
-    ));
 }

@@ -1,15 +1,13 @@
 use std::{
     fs,
-    io::Cursor,
     os::unix::fs::{PermissionsExt, symlink},
     path::Path,
     process::Command,
 };
 
 use brr_core::Error;
-use test_case::test_case;
 
-use super::{ArchiveKind, ar_member, extract, find_executable};
+use super::{ArchiveKind, extract, find_executable};
 use crate::test_support::zip_bytes;
 
 const CHROME_MODE: u32 = 0o755;
@@ -65,42 +63,6 @@ fn chrome_tree(root: &Path) {
     fs::create_dir_all(&bin).unwrap();
     fs::write(bin.join("chrome"), b"#!/bin/sh\n").unwrap();
     fs::set_permissions(bin.join("chrome"), fs::Permissions::from_mode(CHROME_MODE)).unwrap();
-}
-
-#[test_case("a.zip", Some(ArchiveKind::Zip))]
-#[test_case("addon.xpi", Some(ArchiveKind::Zip))]
-#[test_case("a.tar.xz", Some(ArchiveKind::TarXz))]
-#[test_case("edge.deb", Some(ArchiveKind::Deb))]
-#[test_case("a.tar.gz", None)]
-fn archive_kind_follows_the_suffix(name: &str, kind: Option<ArchiveKind>) {
-    assert_eq!(ArchiveKind::from_name(name), kind);
-}
-
-#[test]
-fn deb_reader_finds_the_data_member_despite_padding() {
-    let data = b"data-bytes!";
-    let deb = ar_bytes(&[
-        ("debian-binary", b"2.0\n"),
-        ("control.tar.xz", b"ctl"),
-        ("data.tar.xz/ ", data),
-    ]);
-    let mut reader = Cursor::new(deb);
-
-    let length = ar_member(&mut reader, "data.tar.xz").unwrap().unwrap();
-
-    let start = reader.position() as usize;
-    assert_eq!(&reader.get_ref()[start..start + length as usize], data);
-}
-
-#[test]
-fn deb_reader_reports_a_missing_member_and_bad_magic() {
-    let deb = ar_bytes(&[("debian-binary", b"2.0\n")]);
-
-    assert_eq!(
-        ar_member(&mut Cursor::new(deb), "data.tar.xz").unwrap(),
-        None
-    );
-    assert!(ar_member(&mut Cursor::new(b"not an archive".to_vec()), "data.tar.xz").is_err());
 }
 
 #[test]

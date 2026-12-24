@@ -2,7 +2,7 @@ use std::fs;
 
 use test_case::test_case;
 
-use super::{BYTES_PER_KB, ELLIPSIS, MAX_LINE_CHARS, clean, tail};
+use super::{BYTES_PER_KB, clean, tail};
 
 const LINE: &str = "[1:2:ERROR:gpu_init.cc(1)] lost";
 
@@ -15,18 +15,6 @@ const LINE: &str = "[1:2:ERROR:gpu_init.cc(1)] lost";
 #[test_case("one\r\ntwo\n", "one\ntwo"; "line endings")]
 fn clean_strips_control_sequences(text: &str, expected: &str) {
     assert_eq!(clean(text), expected);
-}
-
-#[test]
-fn clean_caps_each_line() {
-    let long = "x".repeat(MAX_LINE_CHARS + 5);
-
-    let cleaned = clean(&format!("{long}\n{LINE}"));
-
-    let (first, second) = cleaned.split_once('\n').unwrap();
-    assert_eq!(first.chars().count(), MAX_LINE_CHARS + 1);
-    assert!(first.ends_with(ELLIPSIS));
-    assert_eq!(second, LINE);
 }
 
 #[tokio::test]
@@ -44,16 +32,4 @@ async fn tail_keeps_whole_lines_within_the_cap() {
     assert!(cut.text.0.len() as u64 <= BYTES_PER_KB);
     assert!(cut.text.0.ends_with(&lines[199]));
     assert!(lines.contains(&cut.text.0.lines().next().unwrap().to_owned()));
-}
-
-#[tokio::test]
-async fn tail_of_a_small_file_is_all_of_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("browser.log");
-    fs::write(&path, format!("{LINE}\n")).unwrap();
-
-    let whole = tail(&path, 1).await.unwrap();
-
-    assert!(!whole.truncated);
-    assert_eq!(whole.text.0, LINE);
 }

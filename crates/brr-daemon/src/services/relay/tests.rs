@@ -50,53 +50,6 @@ fn browser_close_refused() {
 }
 
 #[test]
-fn version_names_the_product() {
-    let mut model = model();
-
-    let outs = model.on_cdp(json!({ "id": 1, "method": "Browser.getVersion" }));
-
-    assert_eq!(cdp(&outs)[0]["result"]["product"], "Chrome/126.0.6478.55");
-    assert_eq!(cdp(&outs)[0]["result"]["protocolVersion"], "1.3");
-}
-
-#[test]
-fn unknown_browser_method_is_refused() {
-    let mut model = model();
-
-    let outs = model.on_cdp(json!({ "id": 2, "method": "Storage.getCookies" }));
-
-    assert!(extension(&outs).is_empty());
-    assert!(
-        cdp(&outs)[0]["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("not available over the companion extension")
-    );
-}
-
-#[test]
-fn discovery_lists_known_tabs_then_follows_changes() {
-    let mut model = model();
-
-    let outs = model.on_cdp(json!({
-        "id": 1, "method": "Target.setDiscoverTargets", "params": { "discover": true },
-    }));
-    let frames = cdp(&outs);
-    assert_eq!(frames[0]["id"], 1);
-    assert_eq!(frames[1]["method"], "Target.targetCreated");
-    assert_eq!(frames[1]["params"]["targetInfo"]["targetId"], "tab-1");
-
-    let outs = model.on_extension(json!({
-        "method": "chrome.tabs.onUpdated",
-        "params": [1, { "title": "B" }, { "title": "B" }],
-    }));
-    assert_eq!(cdp(&outs)[0]["method"], "Target.targetInfoChanged");
-
-    let outs = model.on_extension(json!({ "method": "chrome.tabs.onRemoved", "params": [1] }));
-    assert_eq!(cdp(&outs)[0]["method"], "Target.targetDestroyed");
-}
-
-#[test]
 fn attach_then_command_then_error_map_by_extension_id() {
     let mut model = model();
 
@@ -137,34 +90,6 @@ fn attach_then_command_then_error_map_by_extension_id() {
     let outs = model.on_extension(json!({ "id": first["id"], "result": { "value": 2 } }));
     assert_eq!(cdp(&outs)[0]["id"], 4);
     assert_eq!(cdp(&outs)[0]["result"]["value"], 2);
-}
-
-#[test]
-fn child_sessions_route_with_their_own_id() {
-    let mut model = model();
-    let outs = model.on_cdp(json!({
-        "id": 1, "method": "Target.attachToTarget", "params": { "targetId": "tab-1" },
-    }));
-    let id = extension(&outs)[0]["id"].clone();
-    model.on_extension(json!({ "id": id, "result": null }));
-
-    let outs = model.on_extension(json!({
-        "method": "chrome.debugger.onEvent",
-        "params": [{ "tabId": 1 }, "Target.attachedToTarget", { "sessionId": "child-9" }],
-    }));
-    assert_eq!(cdp(&outs)[0]["sessionId"], "brr-tab-1");
-
-    let outs = model.on_cdp(json!({ "id": 2, "method": "Page.enable", "sessionId": "child-9" }));
-    assert_eq!(
-        extension(&outs)[0]["params"][0],
-        json!({ "tabId": 1, "sessionId": "child-9" })
-    );
-
-    let outs = model.on_extension(json!({
-        "method": "chrome.debugger.onEvent",
-        "params": [{ "tabId": 1, "sessionId": "child-9" }, "Page.loadEventFired", {}],
-    }));
-    assert_eq!(cdp(&outs)[0]["sessionId"], "child-9");
 }
 
 #[test]

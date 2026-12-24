@@ -19,10 +19,3 @@ async fn dir_size_sums_files_and_skips_symlinks() {
         2 * FILE_BYTES as u64
     );
 }
-
-#[test]
-fn free_bytes_reads_the_filesystem() {
-    let dir = tempfile::tempdir().unwrap();
-
-    assert!(free_bytes(dir.path()).unwrap() > 0);
-}

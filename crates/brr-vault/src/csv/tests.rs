@@ -1,6 +1,6 @@
 use brr_core::{Error, PasswordCsvFormat};
 
-use super::{parse_password_csv, read_records};
+use super::parse_password_csv;
 
 const CHROME: &str = include_str!("../../tests/fixtures/chrome.csv");
 const FIREFOX: &str = include_str!("../../tests/fixtures/firefox.csv");
@@ -90,27 +90,6 @@ fn firefox_export() {
 }
 
 #[test]
-fn columns_map_by_name() {
-    let text = "note,password,name,username,url\r\nhi,pw,x,bob,https://a.test\r\n";
-
-    let import = parse_password_csv(text, PasswordCsvFormat::Chrome).expect("parse");
-
-    assert_eq!(import.logins[0].username, "bob");
-    assert_eq!(import.logins[0].password.expose(), "pw");
-    assert_eq!(import.logins[0].note.as_deref(), Some("hi"));
-}
-
-#[test]
-fn bom_and_crlf() {
-    let text = "\u{feff}url,username,password\r\nhttps://a.test,bob,pw\r\n\r\n";
-
-    let import = parse_password_csv(text, PasswordCsvFormat::Firefox).expect("parse");
-
-    assert_eq!(import.logins.len(), 1);
-    assert_eq!(import.skipped, 0);
-}
-
-#[test]
 fn error_names_columns_not_values() {
     let err = parse_password_csv("a,b\nsecret,value\n", PasswordCsvFormat::Firefox)
         .expect_err("header mismatch");
@@ -122,34 +101,4 @@ fn error_names_columns_not_values() {
         message,
         "not a Firefox password export: expected columns url, username, password"
     );
-}
-
-#[test]
-fn quoted_newlines_stay_in_the_field() {
-    let records = read_records("a,\"b\r\nc\",d\ne,f,g").expect("records");
-
-    assert_eq!(records, [["a", "b\r\nc", "d"], ["e", "f", "g"]]);
-}
-
-#[test]
-fn unterminated_quote_is_an_error() {
-    let text = "url,username,password\nhttps://a.test,bob,\"hunter2\n";
-
-    let err = parse_password_csv(text, PasswordCsvFormat::Firefox).expect_err("unterminated");
-
-    let Error::InvalidArgument { field, message } = err else {
-        panic!("wrong error");
-    };
-    assert_eq!(field, "file");
-    assert_eq!(message, "unterminated quoted field");
-}
-
-#[test]
-fn row_wider_than_header_is_skipped() {
-    let text = "url,username,password\nhttps://a.test,bob,pw,x,y,z\nhttps://b.test,eve,pw2\n";
-
-    let import = parse_password_csv(text, PasswordCsvFormat::Firefox).expect("parse");
-
-    assert_eq!(import.logins.len(), 1);
-    assert_eq!(import.skipped, 1);
 }

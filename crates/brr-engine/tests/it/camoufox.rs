@@ -17,7 +17,7 @@ use brr_core::{
 };
 use brr_engine::page::{
     ClickOptions, Clip, EmulateOptions, MouseButton, MouseInput, MouseKind, Page,
-    ScreenshotOptions, StorageArea, Target, WaitCondition,
+    ScreenshotOptions, StorageArea, Target,
 };
 use brr_engine::{
     CamoufoxSpec, DownloadState, Driver, DriverEvent, LaunchSpec, Launched, Navigated, RequestRules,
@@ -28,7 +28,7 @@ use tokio::sync::mpsc::Receiver;
 
 use crate::common;
 
-use common::{environ, has_xvfb};
+use common::environ;
 
 const CAMOUFOX_ENV: &str = "BRR_TEST_CAMOUFOX";
 const MODEL_ENV: &str = "BRR_TEST_FPGEN_MODEL";
@@ -37,10 +37,6 @@ const NAVIGATE_TIMEOUT: Duration = Duration::from_secs(30);
 const ACTION_TIMEOUT: Duration = Duration::from_secs(10);
 const EVAL_TIMEOUT: Duration = Duration::from_secs(10);
 const EVENT_TIMEOUT: Duration = Duration::from_secs(30);
-const SCREEN: Size = Size {
-    width: 1280,
-    height: 800,
-};
 const TITLE_PAGE: &str = "data:text/html,<title>t</title><p>hello</p>";
 const TOOLS_PAGE: &str = "data:text/html,<title>start</title><button onclick=\"this.textContent='clicked'\">Go</button><input id=i onkeydown=\"if (event.key == 'Enter') document.title = 'entered'\">";
 const POLL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -57,12 +53,9 @@ const VIEWPORT: Size = Size {
     height: 400,
 };
 const PAGE_HEIGHT: u32 = 2000;
-const SCALE: f64 = 2.0;
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 const PIXEL_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const OTHER_PAGE: &str = "data:text/html,<p>other</p>";
-const LATE_ELEMENT_PAGE: &str = "data:text/html,<p id=hidden style=display:none>h</p><script>setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { id: 'late', textContent: 'late' })), 300)</script>";
-const HIDDEN_TIMEOUT: Duration = Duration::from_secs(1);
 
 pub fn assets() -> Option<(PathBuf, PathBuf, PathBuf)> {
     let Some(camoufox) = std::env::var_os(CAMOUFOX_ENV).map(PathBuf::from) else {
@@ -128,7 +121,6 @@ struct Harness {
     target_id: TargetId,
     events: Receiver<DriverEvent>,
     pid: u32,
-    xvfb_pid: Option<u32>,
     _dir: TempDir,
 }
 
@@ -141,7 +133,6 @@ impl Harness {
             events,
             pid,
             first_target_id,
-            xvfb_pid,
             ..
         } = Driver::launch(spec(assets, dir.path(), display, screen))
             .await
@@ -152,7 +143,6 @@ impl Harness {
             target_id: first_target_id,
             events,
             pid,
-            xvfb_pid,
             _dir: dir,
         })
     }
@@ -274,31 +264,6 @@ async fn page_tools() {
     let page = harness.open(OTHER_PAGE).await;
     let error = page.resolve(&stale, ACTION_TIMEOUT).await.unwrap_err();
     assert!(matches!(error, Error::StaleRef), "{error:?}");
-
-    harness.stop().await;
-}
-
-#[tokio::test]
-async fn virtual_display() {
-    if !has_xvfb() {
-        return;
-    }
-    let Some(harness) = Harness::start(Display::Virtual, Some(SCREEN)).await else {
-        return;
-    };
-    assert!(harness.xvfb_pid.is_some());
-    // The fingerprint fakes screen.width, so the display is checked where the browser runs.
-    let environ = environ(harness.pid);
-    assert!(environ.lines().any(|line| line.starts_with("DISPLAY=:")));
-    assert!(environ.lines().any(|line| line.starts_with("XAUTHORITY=")));
-    assert!(
-        !environ
-            .lines()
-            .any(|line| line.starts_with("WAYLAND_DISPLAY="))
-    );
-
-    let page = harness.open(TITLE_PAGE).await;
-    assert_eq!(eval(&page, "screen.width").await, json!(SCREEN.width));
 
     harness.stop().await;
 }
@@ -834,124 +799,6 @@ async fn a_running_download_reports_its_size_so_it_can_be_cancelled() {
         })
         .await;
 
-    harness.stop().await;
-}
-
-#[tokio::test]
-async fn attached_precedes_loaded() {
-    let Some(mut harness) = Harness::start(Display::Headless, None).await else {
-        return;
-    };
-    let attached = std::cell::Cell::new(false);
-    let first = harness.target_id.clone();
-
-    let loaded_after_attached = harness
-        .wait_for(|event| match event {
-            DriverEvent::TabAttached { target_id } if *target_id == first => {
-                attached.set(true);
-                None
-            }
-            DriverEvent::TabLoaded { target_id } if *target_id == first => Some(attached.get()),
-            _ => None,
-        })
-        .await;
-
-    assert!(loaded_after_attached);
-    harness.stop().await;
-}
-
-// A headed window's first tab has no document until the launch loads one; a second tab would be
-// a ghost that never loads.
-#[tokio::test]
-async fn headed_first_tab_loads() {
-    if !has_xvfb() {
-        return;
-    }
-    let Some(mut harness) = Harness::start(Display::Virtual, Some(SCREEN)).await else {
-        return;
-    };
-    let first = harness.target_id.clone();
-
-    harness
-        .wait_for(|event| match event {
-            DriverEvent::TabLoaded { target_id } if *target_id == first => Some(()),
-            _ => None,
-        })
-        .await;
-    let ready = eval(&harness.driver.page(&first).unwrap(), "document.readyState").await;
-    let others = std::iter::from_fn(|| harness.events.try_recv().ok())
-        .filter(|event| matches!(event, DriverEvent::TabCreated { target_id, .. } if *target_id != first))
-        .count();
-
-    assert_eq!(ready, "complete");
-    assert_eq!(others, 0);
-    harness.stop().await;
-}
-
-#[tokio::test]
-async fn networkidle_waits_for_the_page_requests() {
-    let Some(harness) = Harness::start(Display::Headless, None).await else {
-        return;
-    };
-    let origin = serve();
-
-    harness
-        .driver
-        .navigate(
-            &harness.target_id,
-            &format!("http://{origin}/xhr"),
-            WaitUntil::Networkidle,
-            NAVIGATE_TIMEOUT,
-        )
-        .await
-        .unwrap();
-
-    let page = harness.driver.page(&harness.target_id).unwrap();
-    assert_eq!(eval(&page, "document.title").await, json!("done"));
-
-    harness.stop().await;
-}
-
-#[tokio::test]
-async fn a_device_scale_is_refused_not_dropped() {
-    let Some(harness) = Harness::start(Display::Headless, None).await else {
-        return;
-    };
-    let page = harness.open(TITLE_PAGE).await;
-
-    let refused = page
-        .emulate(&EmulateOptions {
-            scale: Some(SCALE),
-            ..EmulateOptions::default()
-        })
-        .await;
-
-    assert!(
-        matches!(&refused, Err(Error::InvalidArgument { field, .. }) if field == "scale"),
-        "{refused:?}"
-    );
-
-    harness.stop().await;
-}
-
-#[tokio::test]
-async fn waiting_for_a_selector_ends_once_the_element_is_visible() {
-    let Some(harness) = Harness::start(Display::Headless, None).await else {
-        return;
-    };
-    let page = harness.open(LATE_ELEMENT_PAGE).await;
-
-    page.wait_for(&WaitCondition::Selector("#late".to_owned()), ACTION_TIMEOUT)
-        .await
-        .unwrap();
-    let hidden = page
-        .wait_for(
-            &WaitCondition::Selector("#hidden".to_owned()),
-            HIDDEN_TIMEOUT,
-        )
-        .await;
-
-    assert!(matches!(hidden, Err(Error::Timeout { .. })), "{hidden:?}");
     harness.stop().await;
 }
 

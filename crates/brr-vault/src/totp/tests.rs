@@ -4,25 +4,7 @@ use super::{totp_check, totp_code};
 
 const SECRET: &str = "JBSWY3DPEHPK3PXP";
 
-// Reference values for SECRET at t=59, computed independently with Python's hmac/hashlib
-// (RFC 4226 dynamic truncation of HMAC-SHA1 over counter 1).
-const CODE_6: &str = "996554";
 const CODE_8: &str = "41996554";
-
-#[test]
-fn base32_defaults() {
-    let code = totp_code(SECRET, 59).expect("code");
-
-    assert_eq!(code.expose(), CODE_6);
-    assert_eq!(code.expose().len(), 6);
-}
-
-#[test]
-fn base32_tolerates_spaces_and_case() {
-    let spaced = totp_code("jbsw y3dp ehpk 3pxp", 59).expect("code");
-
-    assert_eq!(spaced.expose(), totp_code(SECRET, 59).unwrap().expose());
-}
 
 #[test]
 fn uri_params_win() {

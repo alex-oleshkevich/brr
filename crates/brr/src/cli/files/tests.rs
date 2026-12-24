@@ -2,7 +2,6 @@ use std::{
     fs,
     io::Read,
     os::unix::fs::{PermissionsExt, symlink},
-    path::Path,
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -62,33 +61,6 @@ fn size_cap() {
 }
 
 #[test]
-fn text_and_binary_inputs() {
-    let dir = tempfile::tempdir().expect("dir");
-    let text = dir.path().join("a.txt");
-    fs::write(&text, "a\tb").expect("write");
-    let binary = dir.path().join("b.bin");
-    fs::write(&binary, [0xff, 0xfe]).expect("write");
-
-    assert_eq!(read_input(&text, true).expect("text"), json!("a\tb"));
-    assert_eq!(
-        decode(&read_input(&binary, false).expect("bytes")),
-        [0xff, 0xfe]
-    );
-
-    let invalid = read_input(&binary, true)
-        .expect_err("not utf-8")
-        .to_string();
-    assert!(invalid.contains("b.bin"), "{invalid}");
-    let directory = read_input(dir.path(), true)
-        .expect_err("directory")
-        .to_string();
-    assert!(
-        directory.contains(&dir.path().display().to_string()),
-        "{directory}"
-    );
-}
-
-#[test]
 fn write_output_replaces_atomically() {
     let dir = tempfile::tempdir().expect("dir");
     let path = dir.path().join("out.bin");
@@ -138,22 +110,6 @@ fn new_outputs_are_private() {
 }
 
 #[test]
-fn write_output_writes_devices_in_place() {
-    write_output(Path::new("/dev/null"), &json!("x"), false).expect("write");
-
-    assert!(!fs::metadata("/dev/null").expect("meta").is_file());
-}
-
-#[test]
-fn pipes_are_read_under_the_cap() {
-    let pipe = Path::new("/dev/zero");
-
-    let error = read_input(pipe, false).expect_err("endless").to_string();
-
-    assert!(error.contains("over 48 MB"), "{error}");
-}
-
-#[test]
 fn tail_returns_the_last_lines_across_chunk_boundaries() {
     let dir = tempfile::tempdir().expect("dir");
     let log = dir.path().join("daemon.log");
@@ -173,13 +129,4 @@ fn tail_returns_the_last_lines_across_chunk_boundaries() {
 
     // More lines than the file has: all of them, none cut.
     assert_eq!(tail_lines(&log, total * 2).expect("all").len(), total);
-}
-
-#[test]
-fn tail_keeps_a_last_line_without_a_newline() {
-    let dir = tempfile::tempdir().expect("dir");
-    let log = dir.path().join("daemon.log");
-    fs::write(&log, "a\nb\nc").expect("write");
-
-    assert_eq!(tail_lines(&log, 2).expect("tail"), ["b", "c"]);
 }

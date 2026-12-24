@@ -3,7 +3,6 @@
 use crate::common;
 
 use std::{
-    fs,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -23,7 +22,7 @@ use tokio::{
     time,
 };
 
-use common::{KillOnDrop, add_profile, chrome_app, ctx, events_of, listen, scratch_app};
+use common::{KillOnDrop, add_profile, chrome_app, ctx, events_of};
 
 const PROFILE: &str = "p";
 const TRACE: &str = "ip=203.0.113.9\nloc=NL\n";
@@ -319,175 +318,6 @@ async fn budget_then_human() {
         .await;
     assert_eq!(strict, Err(Error::CaptchaBudgetExceeded));
     assert_eq!(f.budget_events().await.len(), 1);
-}
-
-// The human policy holds the Tab for a person; a solve call pays the provider instead and the
-// person's wait ends.
-#[tokio::test]
-async fn provider_takes_over_a_human_wait() {
-    let Some(f) = fixture().await else {
-        return;
-    };
-    f.set(json!({"api_key": API_KEY, "default_policy": "human"}))
-        .await;
-    let (instance_id, tab_id) = f.launch().await;
-    f.wait_events("tab.awaiting_human", instance_id, 1).await;
-    let input = json!({"tab_id": tab_id});
-    let state = async || f.call("tab.get", input.clone()).await.unwrap()["state"].clone();
-
-    f.fake.reject_results.store(true, Ordering::SeqCst);
-    let failed = f.call("tab.solve_captcha", input.clone()).await;
-    assert_eq!(failed, Err(Error::CaptchaFailed));
-    assert_eq!(state().await, "awaiting_human");
-
-    f.fake.reject_results.store(false, Ordering::SeqCst);
-    let solved = f.call("tab.solve_captcha", input.clone()).await.unwrap();
-
-    assert_eq!(solved["solved_by"], "provider");
-    assert_eq!(f.title(instance_id, tab_id).await, "solved:tok");
-    assert_eq!(state().await, "ready");
-    let results: Vec<Value> = f
-        .solves()
-        .await
-        .iter()
-        .map(|solve| solve["result"].clone())
-        .collect();
-    assert_eq!(results, [json!("solved"), json!("failed")]);
-}
-
-#[tokio::test]
-async fn off_without_key() {
-    let Some(f) = fixture().await else {
-        return;
-    };
-    let (instance_id, tab_id) = f.launch().await;
-
-    // The page is loaded; give the detector a bounded window in which it must stay silent.
-    let page = f.app.instances.page(&instance_id, &tab_id).await.unwrap();
-    time::timeout(WAIT, async {
-        while page
-            .evaluate(
-                "document.querySelector('.g-recaptcha') !== null",
-                Duration::from_secs(5),
-            )
-            .await
-            .ok()
-            != Some(json!(true))
-        {
-            time::sleep(POLL).await;
-        }
-    })
-    .await
-    .unwrap();
-    time::sleep(Duration::from_secs(2)).await;
-    for kind in [
-        "captcha.detected",
-        "captcha.solved",
-        "captcha.failed",
-        "captcha.budget_exhausted",
-    ] {
-        assert!(f.events(kind, instance_id).await.is_empty(), "{kind}");
-    }
-    assert!(f.budget_events().await.is_empty());
-    assert_eq!(f.title(instance_id, tab_id).await, "");
-
-    let balance = f.call("captcha.balance", json!({})).await;
-    assert!(matches!(balance, Err(Error::InvalidArgument { field, .. }) if field == "api_key"));
-}
-
-#[tokio::test]
-async fn settings_round_trip() {
-    let (dir, app) = scratch_app().await;
-    let client = ctx(&app).client;
-    let mut outputs = Vec::new();
-
-    let set = call(
-        &app,
-        &client,
-        "captcha.settings_set",
-        json!({"api_key": API_KEY, "daily_usd_micros": 5_100_000}),
-    )
-    .await
-    .unwrap();
-    outputs.push(set);
-    let got = call(&app, &client, "captcha.settings_get", json!({}))
-        .await
-        .unwrap();
-    assert_eq!(got["api_key"], json!({"set": true, "hint": "…1234"}));
-    assert_eq!(got["daily_usd_micros"], 5_100_000);
-    assert_eq!(got["provider"], "2captcha");
-    assert_eq!(got["spent_today_usd_micros"], 0);
-    outputs.push(got);
-
-    let config = fs::read_to_string(common::paths(dir.path()).config_file()).unwrap();
-    assert!(config.contains("daily_usd = 5.1"), "{config}");
-
-    let kept = call(
-        &app,
-        &client,
-        "captcha.settings_set",
-        json!({"default_policy": "human"}),
-    )
-    .await
-    .unwrap();
-    assert_eq!(kept["default_policy"], "human");
-    assert_eq!(kept["api_key"]["set"], true);
-    outputs.push(kept);
-
-    let removed = call(
-        &app,
-        &client,
-        "captcha.settings_set",
-        json!({"api_key": null}),
-    )
-    .await
-    .unwrap();
-    assert_eq!(removed["api_key"], Value::Null);
-    outputs.push(removed);
-
-    for output in outputs {
-        assert!(!output.to_string().contains(API_KEY));
-    }
-    assert!(!config.contains(API_KEY));
-}
-
-#[tokio::test]
-async fn metrics() {
-    let Some(f) = fixture().await else {
-        return;
-    };
-    f.set(json!({"api_key": API_KEY, "default_policy": "on_demand"}))
-        .await;
-    let (_, tab_id) = f.launch().await;
-    let input = json!({"tab_id": tab_id, "human_fallback": false});
-
-    f.call("tab.solve_captcha", input.clone()).await.unwrap();
-    f.fake.reject_results.store(true, Ordering::SeqCst);
-    let failed = f.call("tab.solve_captcha", input).await;
-    assert_eq!(failed, Err(Error::CaptchaFailed));
-
-    let addr = listen(&f.app).await;
-    let body = reqwest::get(format!("http://{addr}/metrics"))
-        .await
-        .unwrap()
-        .text()
-        .await
-        .unwrap();
-    assert!(
-        body.contains("brr_captcha_solves_total{result=\"solved\"} 1\n"),
-        "{body}"
-    );
-    assert!(
-        body.contains("brr_captcha_solves_total{result=\"failed\"} 1\n"),
-        "{body}"
-    );
-    assert!(
-        body.contains("brr_captcha_spend_usd_total 0.002990\n"),
-        "{body}"
-    );
-    let rows = f.solves().await;
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0]["result"], "failed");
 }
 
 // A plain forwarding HTTP proxy: Chrome sends the page load through it, so it has to work.

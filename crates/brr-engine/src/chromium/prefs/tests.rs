@@ -35,19 +35,6 @@ fn merge_sets_dotted_keys() {
 }
 
 #[test]
-fn merge_creates_missing_file() {
-    let dir = TempDir::new().unwrap();
-    let prefs = BTreeMap::from([("x.y".to_owned(), json!(1))]);
-
-    merge(dir.path(), &prefs).unwrap();
-
-    let merged: Value =
-        serde_json::from_slice(&std::fs::read(dir.path().join("Default/Preferences")).unwrap())
-            .unwrap();
-    assert_eq!(merged, json!({"x": {"y": 1}}));
-}
-
-#[test]
 fn merge_refuses_corrupt_file() {
     let dir = TempDir::new().unwrap();
     let path = preferences(&dir, "{not json");

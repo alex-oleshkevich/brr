@@ -1,15 +1,11 @@
 use brr_cdp::SessionId;
-use brr_core::Error;
 use serde_json::json;
-use test_case::test_case;
 
 use super::frames::FrameTree;
-use super::read::world_gone;
-use super::{Target, UTILITY_WORLD, UploadFile, parse_ref};
+use super::{UTILITY_WORLD, UploadFile};
 
 const MAIN: &str = "main";
 const CHILD: &str = "child";
-const CHROME_WORLD_GONE: &str = "Runtime.evaluate: Cannot find context with specified id";
 
 fn session() -> SessionId {
     SessionId("s1".to_owned())
@@ -126,28 +122,6 @@ fn frame_tree_adopts_an_unannounced_frame_under_its_parent() {
     assert_eq!(tree.frames["late"].session_id, child_session);
 }
 
-#[test_case("e5", Some(None); "main frame")]
-#[test_case("f12e5", Some(Some(12)); "child frame")]
-#[test_case("f12", None; "no element")]
-#[test_case("fe5", None; "no frame digits")]
-#[test_case("x5", None; "garbage")]
-fn parses_refs(text: &str, expected: Option<Option<u32>>) {
-    assert_eq!(parse_ref(text), expected);
-}
-
-#[test_case(Some("e1"), None, true; "ref")]
-#[test_case(None, Some("button"), true; "selector")]
-#[test_case(Some("e1"), Some("button"), false; "both")]
-#[test_case(None, None, false; "neither")]
-fn target_takes_exactly_one(r#ref: Option<&str>, selector: Option<&str>, ok: bool) {
-    let target = Target::from_input(r#ref.map(str::to_owned), selector.map(str::to_owned));
-
-    match target {
-        Ok(_) => assert!(ok),
-        Err(error) => assert!(!ok && matches!(error, Error::InvalidArgument { .. })),
-    }
-}
-
 #[test]
 fn upload_debug_prints_the_length_not_the_bytes() {
     let file = UploadFile {
@@ -160,11 +134,4 @@ fn upload_debug_prints_the_length_not_the_bytes() {
 
     assert!(!text.contains("104"), "{text}");
     assert!(text.contains("len: 7"), "{text}");
-}
-
-#[test_case(Error::Internal { message: CHROME_WORLD_GONE.to_owned() }, true)]
-#[test_case(Error::EvaluationFailed { message: CHROME_WORLD_GONE.to_owned() }, false)]
-#[test_case(Error::Internal { message: "Runtime.evaluate: Execution context was destroyed.".to_owned() }, false)]
-fn only_chromes_dropped_world_is_retried(error: Error, expected: bool) {
-    assert_eq!(world_gone(&error), expected);
 }

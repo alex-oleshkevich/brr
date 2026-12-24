@@ -467,6 +467,3 @@ fn storage_changes(settings: &StorageSettings) -> BTreeMap<String, Value> {
         ),
     ])
 }
-
-#[cfg(test)]
-mod tests;

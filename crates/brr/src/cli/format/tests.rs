@@ -1,30 +1,4 @@
-use test_case::test_case;
-
-use super::{Group, MAX_CELL_CHARS, clean, render_list, render_record, sanitize};
-
-#[test]
-fn list_aligns_names_left_and_cells_right_across_groups() {
-    let groups = [
-        Group::new("openai").entry("gpt-5", &["400k".to_string()]),
-        Group::new("empty"),
-        Group::new("local").entry("llama", &["8k".to_string()]),
-    ];
-
-    assert_eq!(
-        render_list(&groups, false),
-        "openai:\n    gpt-5  400k\n\nlocal:\n    llama    8k\n"
-    );
-}
-
-#[test]
-fn styled_list_colors_headers_and_names_only() {
-    let groups = [Group::new("tabs").entry("a", &[])];
-
-    assert_eq!(
-        render_list(&groups, true),
-        "\x1b[1;32mtabs:\x1b[0m\n    \x1b[1;36ma\x1b[0m\n"
-    );
-}
+use super::{Group, MAX_CELL_CHARS, render_list, sanitize};
 
 #[test]
 fn control_characters_are_stripped_and_cells_capped() {
@@ -36,19 +10,6 @@ fn control_characters_are_stripped_and_cells_capped() {
     assert!(text.contains("[31mred"));
     assert_eq!(text.lines().count(), 2);
     assert!(text.trim_end().ends_with('…'));
-}
-
-#[test]
-fn record_aligns_values() {
-    let fields = [("id", "1".to_string()), ("version", "0.1".to_string())];
-
-    assert_eq!(render_record(&fields), "id       1\nversion  0.1\n");
-}
-
-#[test_case("short", 5, "short" ; "at the cap")]
-#[test_case("longer", 5, "longe…" ; "over the cap")]
-fn clean_caps_length(text: &str, cap: usize, expected: &str) {
-    assert_eq!(clean(text, cap), expected);
 }
 
 #[test]

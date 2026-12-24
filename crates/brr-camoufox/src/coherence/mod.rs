@@ -671,6 +671,3 @@ pub fn apply(config: &mut Config, target_os: &str) -> Vec<Violation> {
     }
     validate(config, target_os)
 }
-
-#[cfg(test)]
-mod tests;

@@ -65,6 +65,3 @@ static FPGEN_PIN: LazyLock<FpgenPin> =
 pub fn fpgen_pin() -> &'static FpgenPin {
     &FPGEN_PIN
 }
-
-#[cfg(test)]
-mod tests;

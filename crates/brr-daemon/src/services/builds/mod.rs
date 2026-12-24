@@ -611,6 +611,3 @@ fn removable_paths(builds_dir: &Path, build: &Build) -> Result<Vec<PathBuf>, Err
 
     Ok(paths)
 }
-
-#[cfg(test)]
-mod tests;

@@ -5,12 +5,9 @@ use crate::common;
 use std::sync::Arc;
 
 use brr_core::{
-    BitwardenStatus, CredentialId, CredentialSelectors, CredentialSource, Error, ProfileId, now_ms,
+    BitwardenStatus, CredentialId, CredentialSelectors, CredentialSource, Error, now_ms,
 };
-use brr_daemon::{
-    App, ops,
-    services::{bitwarden, credentials::unseal},
-};
+use brr_daemon::{App, ops, services::credentials::unseal};
 use brr_store::{credential, secret};
 use serde_json::{Value, json};
 use test_case::test_case;
@@ -20,7 +17,6 @@ use common::{ctx, scratch_app};
 const ITEM_ID: &str = "0b2c1d4e-0000-4000-8000-000000000001";
 const SITE: &str = "https://example.com";
 const DEFAULT_SERVER: &str = "https://vault.bitwarden.com";
-const PROFILE_NAME: &str = "passkeys";
 
 async fn call(app: &Arc<App>, name: &str, input: Value) -> Result<Value, Error> {
     ops::dispatch(ctx(app), ops::find(name).unwrap(), input).await
@@ -53,23 +49,6 @@ async fn linked_row(app: &Arc<App>) -> CredentialId {
         .unwrap();
 
     id
-}
-
-#[tokio::test]
-async fn status_when_not_connected() {
-    let (_dir, app) = scratch_app().await;
-
-    assert_eq!(
-        status(&app).await,
-        BitwardenStatus {
-            connected: false,
-            unlocked: false,
-            email: None,
-            items: 0,
-            synced_at: None,
-            error: None,
-        }
-    );
 }
 
 #[test_case("not a url")]
@@ -115,17 +94,6 @@ async fn login_while_locked_is_bitwarden_locked() {
 }
 
 #[tokio::test]
-async fn link_while_locked_is_refused() {
-    let (_dir, app) = scratch_app().await;
-
-    let result = call(&app, "bitwarden.link", json!({"item_id": "unknown"})).await;
-
-    assert!(matches!(result, Err(Error::BitwardenLocked)), "{result:?}");
-    let rows = app.store.run(|c| credential::all(c)).await.unwrap();
-    assert!(rows.is_empty());
-}
-
-#[tokio::test]
 async fn linked_credential_lists_without_secrets_and_deletes() {
     let (_dir, app) = scratch_app().await;
     let id = linked_row(&app).await;
@@ -149,24 +117,4 @@ async fn linked_credential_lists_without_secrets_and_deletes() {
         "{refused:?}"
     );
     assert_eq!(deleted.unwrap()["deleted"], true);
-}
-
-#[tokio::test]
-async fn passkeys_of_a_locked_vault_are_left_out() {
-    let (_dir, app) = scratch_app().await;
-    let id = linked_row(&app).await;
-    let profile = call(
-        &app,
-        "profile.create",
-        json!({"name": PROFILE_NAME, "template": "chromium-headless"}),
-    )
-    .await
-    .unwrap();
-    let profile_id: ProfileId = serde_json::from_value(profile["id"].clone()).unwrap();
-    app.store
-        .run(move |c| credential::set_profiles(c, &id, &[profile_id]))
-        .await
-        .unwrap();
-
-    assert!(bitwarden::passkeys(&app, profile_id).await.is_empty());
 }

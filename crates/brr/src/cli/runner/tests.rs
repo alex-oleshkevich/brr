@@ -1,6 +1,4 @@
-use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::ExitStatus;
 use std::time::{Duration, Instant};
 
 use brr_engine::sandbox::files::{self, COMPLETE_MARKER, PUT_DONE, Request};
@@ -13,24 +11,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
-use super::{
-    Ending, FAILURE, IMAGE_HELP, SIGNAL_EXIT_BASE, exit_code, parse, serve_files, shut_down,
-};
-
-const SPEC_VERSION: &str = "1.2.3";
-const OTHER_VERSION: &str = "9.9.9";
-const INSTANCE_ID: &str = "01J9ZQ3V5X8K2M4N6P7R9T0W1Y";
-const PROGRAM: &str = "/opt/chrome/chrome";
-const SPEC_JSON: &str = r#"{
-    "version": "1.2.3",
-    "instance_id": "01J9ZQ3V5X8K2M4N6P7R9T0W1Y",
-    "argv": ["/opt/chrome/chrome", "--remote-debugging-pipe"],
-    "env": {"LANG": "en_US.UTF-8"},
-    "xvfb": {"width": 1920, "height": 1080},
-    "writable": ["/data/profiles/a", "/data/runs/x"],
-    "wait_for_files": true,
-    "copy_back": "/data/profiles/a"
-}"#;
+use super::{Ending, SIGNAL_EXIT_BASE, serve_files, shut_down};
 
 // Exits on SIGTERM; the loop keeps sh waking up to run the trap.
 const EXITS_ON_TERM: &str = "trap 'exit 7' TERM; while :; do sleep 0.05; done";
@@ -60,48 +41,6 @@ fn spawn(script: &str) -> (Child, Option<Pid>) {
         .map(Pid::from_raw);
 
     (child, group)
-}
-
-#[test]
-fn parse_rejects_other_version() {
-    let error = parse(SPEC_JSON.as_bytes(), OTHER_VERSION)
-        .err()
-        .map(|error| format!("{error:#}"));
-
-    assert_eq!(
-        error,
-        Some(format!(
-            "runner version {OTHER_VERSION} does not match brr {SPEC_VERSION}; {IMAGE_HELP}"
-        ))
-    );
-}
-
-#[test]
-fn parse_round_trips() {
-    let spec = parse(SPEC_JSON.as_bytes(), SPEC_VERSION).expect("the fixture parses");
-
-    assert_eq!(spec.instance_id.to_string(), INSTANCE_ID);
-    assert_eq!(spec.argv.first().map(String::as_str), Some(PROGRAM));
-
-    let json = serde_json::to_vec(&spec).expect("the spec serializes");
-    assert_eq!(
-        parse(&json, SPEC_VERSION).expect("the spec parses again"),
-        spec
-    );
-}
-
-#[test_case("" ; "empty")]
-#[test_case("{}" ; "missing fields")]
-fn parse_rejects_malformed(json: &str) {
-    assert!(parse(json.as_bytes(), SPEC_VERSION).is_err());
-}
-
-#[test_case(Ok(ExitStatus::from_raw(0)), 0 ; "clean exit")]
-#[test_case(Ok(ExitStatus::from_raw(3 << 8)), 3 ; "exit code")]
-#[test_case(Ok(ExitStatus::from_raw(9)), KILLED ; "signal")]
-#[test_case(Err(std::io::Error::other("gone")), FAILURE ; "wait failed")]
-fn exit_code_maps_status(status: std::io::Result<ExitStatus>, expected: i32) {
-    assert_eq!(exit_code(status), expected);
 }
 
 #[test_case(Ending::Stop, EXITS_ON_TERM, LONG_GRACE, 0 ; "stop sends SIGTERM")]

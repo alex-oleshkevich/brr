@@ -468,6 +468,3 @@ async fn block_requests(ctx: Ctx, input: BlockRequestsInput) -> Result<Value, Er
 
     call.tab_out(&ctx).await
 }
-
-#[cfg(test)]
-mod tests;

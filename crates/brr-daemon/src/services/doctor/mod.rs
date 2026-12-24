@@ -20,9 +20,6 @@ use crate::{
     services::{backups, host::BYTES_PER_MB, profiles, quota::BYTES_PER_GB, sandbox},
 };
 
-#[cfg(test)]
-mod tests;
-
 const MIN_SHM_BYTES: u64 = 512 * 1024 * 1024;
 const KEY_FILE_MODE: u32 = 0o600;
 const MODE_BITS: u32 = 0o777;

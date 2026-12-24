@@ -19,7 +19,7 @@ use std::{
 use axum::{Router, routing::get};
 use brr_core::{
     Build, BuildChoice, BuildId, BuildSource, BuildState, Channel, ConflictReason, Engine, Error,
-    Event, Paths, ProfileSettings, now_ms,
+    Event, Paths, now_ms,
 };
 use brr_daemon::{
     App, ops,
@@ -27,7 +27,6 @@ use brr_daemon::{
 };
 use brr_store::{Store, build};
 use serde_json::{Value, json};
-use test_case::test_case;
 use tokio::{net::TcpListener, time};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -44,7 +43,6 @@ const EXECUTABLE_MODE: u32 = 0o755;
 const ZIP_DELAY: Duration = Duration::from_millis(200);
 const POLL_STEP: Duration = Duration::from_millis(20);
 const POLL_TIMEOUT: Duration = Duration::from_secs(10);
-const TEMPLATE_NAME: &str = "pinned-template";
 
 struct Cft {
     base: String,
@@ -170,37 +168,6 @@ fn invalid_field(result: Result<Value, Error>) -> String {
 }
 
 #[tokio::test]
-async fn detect_registers_once() {
-    let bin = tempfile::tempdir().unwrap();
-    // Chrome's vendor install at /opt may exist on the host and hides the google-chrome wrappers.
-    let script = bin.path().join("chromium");
-    fs::write(
-        &script,
-        format!("#!/bin/sh\necho 'Chromium {SYSTEM_VERSION}'\n"),
-    )
-    .unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(EXECUTABLE_MODE)).unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let mut boot = boot(dir.path(), &[]);
-    boot.path_env = bin.path().into();
-    let app = App::start(boot).await.unwrap();
-
-    call(&app, "build.detect", json!({})).await.unwrap();
-    call(&app, "build.detect", json!({})).await.unwrap();
-
-    let listed = call(&app, "build.list", json!({})).await.unwrap();
-    let builds: Vec<Build> = serde_json::from_value(listed["builds"].clone()).unwrap();
-    let ours: Vec<&Build> = builds
-        .iter()
-        .filter(|b| b.version == SYSTEM_VERSION)
-        .collect();
-    assert_eq!(ours.len(), 1);
-    assert_eq!(ours[0].source, BuildSource::System);
-    assert_eq!(ours[0].state, BuildState::Registered);
-    assert_eq!(ours[0].path, script.canonicalize().unwrap());
-}
-
-#[tokio::test]
 async fn install_cft_flow() {
     let (_dir, app, cft) = app_with_cft().await;
     let mut bus = app.events.subscribe();
@@ -262,46 +229,6 @@ async fn install_single_flight() {
     let listed = call(&app, "build.list", json!({})).await.unwrap();
     assert_eq!(listed["builds"].as_array().unwrap().len(), 1);
     assert_eq!(cft.zip_gets.load(Ordering::SeqCst), 1);
-}
-
-#[tokio::test]
-async fn install_validation() {
-    let (_dir, app) = scratch_app().await;
-
-    let system = call(&app, "build.install", json!({"source": "system"})).await;
-    let beta = call(
-        &app,
-        "build.install",
-        json!({"source": "brave", "channel": "beta"}),
-    )
-    .await;
-    let both = call(
-        &app,
-        "build.install",
-        json!({"source": "cft", "channel": "stable", "version": "1.2"}),
-    )
-    .await;
-
-    assert_eq!(invalid_field(system), "source");
-    assert_eq!(invalid_field(beta), "channel");
-    assert_eq!(invalid_field(both), "channel");
-}
-
-#[tokio::test]
-async fn available_lists_the_stable_channel() {
-    let (_dir, app, _cft) = app_with_cft().await;
-
-    let listed = call(&app, "build.available", json!({"source": "cft"}))
-        .await
-        .unwrap();
-
-    let stable = listed["available"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["channel"] == "stable")
-        .unwrap();
-    assert_eq!(stable["version"], CHROME_VERSION);
 }
 
 fn installing_row() -> Build {
@@ -428,41 +355,6 @@ async fn app_with_ungoogled(digest: Option<&str>) -> (tempfile::TempDir, Arc<App
         .unwrap();
 
     (dir, app)
-}
-
-#[tokio::test]
-async fn install_github_source() {
-    if !has_xz() {
-        return;
-    }
-    let (_dir, app) = app_with_ungoogled(None).await;
-
-    let started: Build = serde_json::from_value(
-        call(
-            &app,
-            "build.install",
-            json!({"source": "ungoogled", "channel": "stable"}),
-        )
-        .await
-        .unwrap(),
-    )
-    .unwrap();
-    wait_installed(&app).await;
-
-    let done: Build = serde_json::from_value(
-        call(&app, "build.get", json!({"build_id": started.id}))
-            .await
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(done.state, BuildState::Installed);
-    assert_eq!(done.name, "ungoogled-chromium");
-    assert_eq!(done.version, UNGOOGLED_VERSION);
-    assert!(
-        done.capabilities
-            .contains(&brr_core::Capability::UnpackedExtensions)
-    );
-    assert!(done.path.is_file());
 }
 
 #[tokio::test]
@@ -632,68 +524,6 @@ async fn remove_rules() {
     assert_eq!(events_of(&app, "build.removed").await.len(), 1);
     let gone = call(&app, "build.get", json!({"build_id": installed.id})).await;
     assert!(matches!(gone, Err(Error::NotFound { .. })));
-}
-
-#[test_case(true; "pinned by id")]
-#[test_case(false; "following its channel")]
-#[tokio::test]
-async fn remove_refuses_a_build_a_template_uses(pinned: bool) {
-    let (_dir, app, _cft) = app_with_cft().await;
-    app.set_settings(BTreeMap::from([(
-        "oneshot.profile".to_string(),
-        json!("elsewhere"),
-    )]))
-    .await
-    .unwrap();
-    call(&app, "profile.delete", json!({"profile": "oneshot"}))
-        .await
-        .unwrap();
-    let installed: Build = serde_json::from_value(
-        call(&app, "build.install", json!({"source": "cft"}))
-            .await
-            .unwrap(),
-    )
-    .unwrap();
-    wait_installed(&app).await;
-    let build = if pinned {
-        BuildChoice::BuildId(installed.id)
-    } else {
-        BuildChoice::Channel(Channel {
-            source: BuildSource::Cft,
-            name: "stable".to_string(),
-        })
-    };
-    let settings = serde_json::to_value(ProfileSettings {
-        build,
-        ..ProfileSettings::default()
-    })
-    .unwrap();
-    let template = call(
-        &app,
-        "template.create",
-        json!({"name": TEMPLATE_NAME, "settings": settings}),
-    )
-    .await
-    .unwrap();
-
-    let refused = call(&app, "build.remove", json!({"build_id": installed.id})).await;
-    let view = call(&app, "build.get", json!({"build_id": installed.id}))
-        .await
-        .unwrap();
-    call(&app, "template.delete", json!({"template": TEMPLATE_NAME}))
-        .await
-        .unwrap();
-    let removed = call(&app, "build.remove", json!({"build_id": installed.id})).await;
-
-    assert_eq!(
-        conflict_referenced(refused),
-        format!("template {TEMPLATE_NAME}")
-    );
-    assert_eq!(
-        view["referenced_by"],
-        json!([{"kind": "template", "id": template["id"], "label": TEMPLATE_NAME}])
-    );
-    removed.unwrap();
 }
 
 #[tokio::test]

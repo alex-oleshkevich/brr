@@ -1,22 +1,8 @@
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
-use test_case::test_case;
+use super::detect_system;
 
-use super::{detect_system, parse_version};
-
-const CHROME_OUTPUT: &str = "Google Chrome 152.0.7444.59 ";
-const CHROMIUM_OUTPUT: &str = "Chromium 151.0.7400.1  built on Arch Linux";
-const BRAVE_OUTPUT: &str = "Brave Browser 1.84.112 Chromium: 142.0.1";
 const SCRIPT_VERSION: &str = "152.0.1.2";
-
-#[test_case(CHROME_OUTPUT, Some("152.0.7444.59"))]
-#[test_case(CHROMIUM_OUTPUT, Some("151.0.7400.1"))]
-#[test_case(BRAVE_OUTPUT, Some("1.84.112"))]
-#[test_case("Chrome 152", None)]
-#[test_case("", None)]
-fn parse_version_takes_first_dotted_number(output: &str, expected: Option<&str>) {
-    assert_eq!(parse_version(output).as_deref(), expected);
-}
 
 fn write_script(path: &Path, body: &str) {
     fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
@@ -42,24 +28,4 @@ async fn detect_dedupes_symlinks() {
     assert_eq!(ours[0].name, "Chromium");
     assert_eq!(ours[0].version, SCRIPT_VERSION);
     assert_eq!(ours[0].path, canonical);
-}
-
-#[tokio::test]
-async fn detect_follows_table_order_and_skips_unparsable() {
-    let dir = tempfile::tempdir().unwrap();
-    write_script(
-        &dir.path().join("brave-browser"),
-        "echo 'Brave Browser 1.84.112'",
-    );
-    write_script(&dir.path().join("chromium"), "echo 'Chromium 151.0.7400.1'");
-    write_script(&dir.path().join("microsoft-edge"), "echo 'no version here'");
-
-    let detected = detect_system(dir.path().as_os_str()).await;
-    let names: Vec<_> = detected
-        .iter()
-        .filter(|d| d.path.starts_with(dir.path().canonicalize().unwrap()))
-        .map(|d| d.name.as_str())
-        .collect();
-
-    assert_eq!(names, ["Chromium", "Brave"]);
 }

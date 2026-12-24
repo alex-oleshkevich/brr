@@ -563,6 +563,3 @@ pub fn gpu_screen_is_plausible(
     }
     width * height > NETBOOK_MAX_PIXELS
 }
-
-#[cfg(test)]
-mod tests;

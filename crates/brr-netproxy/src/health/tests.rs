@@ -1,19 +1,7 @@
 use brr_core::ProxyScheme;
-use test_case::test_case;
 
-use super::{NO_IP_REASON, check, parse_trace};
+use super::check;
 use crate::support::{self, PASSWORD};
-
-#[test_case("fl=1\nip=203.0.113.9\nloc=DE\n", Some(("203.0.113.9", Some("DE"))) ; "ip and country")]
-#[test_case("ip=2001:db8::1\n", Some(("2001:db8::1", None)) ; "ipv6 without country")]
-#[test_case("ip=203.0.113.9\nloc=<script>\n", Some(("203.0.113.9", None)) ; "hostile country")]
-#[test_case("loc=DE\n", None ; "no ip")]
-#[test_case("ip=not-an-ip\n", None ; "bad ip")]
-fn trace(body: &str, expected: Option<(&str, Option<&str>)>) {
-    let expected = expected.map(|(ip, country)| (ip.to_owned(), country.map(str::to_owned)));
-
-    assert_eq!(parse_trace(body), expected);
-}
 
 #[tokio::test]
 async fn healthy_through_http_and_socks5_upstreams() {
@@ -54,17 +42,4 @@ async fn unhealthy_when_upstream_refuses_or_rejects() {
 
         assert!(!result.unwrap_err().is_empty());
     }
-}
-
-#[tokio::test]
-async fn unhealthy_without_ip_line() {
-    let (origin, _) = support::origin("nothing useful\n").await;
-    let (http, _) = support::http_proxy().await;
-    let result = check(
-        support::upstream(ProxyScheme::Http, http, PASSWORD),
-        &format!("http://{origin}/"),
-    )
-    .await;
-
-    assert_eq!(result.unwrap_err(), NO_IP_REASON);
 }

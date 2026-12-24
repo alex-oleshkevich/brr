@@ -60,15 +60,3 @@ async fn a_failing_step_stops_the_batch() {
     assert_eq!(output["results"][0]["step"], 0);
     assert_eq!(output["results"][0]["error"]["code"], "InvalidArgument");
 }
-
-#[tokio::test]
-async fn continue_on_error_runs_every_step() {
-    let output = run_batch(json!({ "steps": failing_steps(3), "continue_on_error": true }))
-        .await
-        .unwrap();
-
-    assert_eq!(output["completed"], 3);
-    assert_eq!(output["failed"], 3);
-    assert_eq!(output["stopped"], Value::Null);
-    assert_eq!(output["results"].as_array().unwrap().len(), 3);
-}

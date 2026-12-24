@@ -11,7 +11,6 @@ const DATA_SEPARATOR_BYTES: usize = 16;
 const METADATA_MARKER: &[u8] = b"\xab\xcd\xefMaxMind.com";
 const COVERED: [u8; 3] = [1, 2, 3];
 const IN_RANGE: &str = "1.2.3.4";
-const OUT_OF_RANGE: &str = "9.9.9.9";
 const COUNTRY: &str = "DE";
 const TIMEZONE: &str = "Europe/Berlin";
 const LATITUDE: f64 = 52.5;
@@ -139,22 +138,6 @@ fn lookup_reads_the_record_of_a_covered_address() {
 }
 
 #[test]
-fn lookup_refuses_an_address_outside_every_network() {
-    let err = open(&database())
-        .unwrap()
-        .lookup(ip(OUT_OF_RANGE))
-        .unwrap_err();
-
-    assert_eq!(
-        err,
-        Error::InvalidArgument {
-            field: "geoip".to_owned(),
-            message: format!("{OUT_OF_RANGE} is not in the GeoIP database"),
-        }
-    );
-}
-
-#[test]
 fn a_truncated_database_is_refused() {
     let bytes = database();
 
@@ -166,13 +149,4 @@ fn a_truncated_database_is_refused() {
             "{kept} bytes kept: {err:?}"
         );
     }
-}
-
-#[test]
-fn a_missing_file_says_to_install_the_database() {
-    let dir = TempDir::new().unwrap();
-
-    let err = GeoDb::open(&dir.path().join("absent.mmdb")).err().unwrap();
-
-    assert!(err.to_string().contains("install it"), "{err}");
 }

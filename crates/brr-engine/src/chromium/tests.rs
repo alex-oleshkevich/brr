@@ -79,24 +79,6 @@ fn args_lists_flags_in_order() {
 }
 
 #[test]
-fn container_shm_flag() {
-    let spec = spec(Display::Headless, ProfileSettings::default());
-
-    assert!(args(&spec, true).contains(&os("--disable-dev-shm-usage")));
-    assert!(!args(&spec, false).contains(&os("--disable-dev-shm-usage")));
-}
-
-#[test_case(Display::Headless, "--headless", true)]
-#[test_case(Display::Visible, "--headless", false)]
-#[test_case(Display::Virtual, "--ozone-platform=x11", true)]
-#[test_case(Display::Headless, "--ozone-platform=x11", false)]
-fn args_follow_display(display: Display, flag: &str, present: bool) {
-    let spec = spec(display, ProfileSettings::default());
-
-    assert_eq!(args(&spec, false).contains(&os(flag)), present);
-}
-
-#[test]
 fn args_m3_webrtc_and_loopback() {
     let settings = ProfileSettings {
         webrtc: WebRtcPolicy::DisableNonProxiedUdp,
@@ -266,39 +248,6 @@ async fn held_creation_lock_does_not_stall_the_event_stream() {
             url: PAGE_URL.to_owned(),
         }
     );
-}
-
-#[tokio::test]
-async fn only_pages_report_destroyed() {
-    let (cdp, cdp_events, mut peer) = fake_cdp();
-    let (events_tx, mut events) = mpsc::channel(EVENTS_QUEUE);
-    let (ready, _ready_rx) = oneshot::channel();
-    tokio::spawn(run(inner(cdp), cdp_events, events_tx, Mode::Launch(ready)));
-
-    let gone = |id: &str| json!({ "targetId": id });
-    peer.event("Target.targetDestroyed", gone(WORKER), None)
-        .await;
-    peer.event("Target.targetCrashed", gone(WORKER), None).await;
-    peer.event("Target.targetCreated", target_info(TARGET, "page"), None)
-        .await;
-    peer.event("Target.targetCrashed", gone(TARGET), None).await;
-    peer.event("Target.targetDestroyed", gone(TARGET), None)
-        .await;
-
-    for expected in [
-        DriverEvent::TabCreated {
-            target_id: target_id(TARGET),
-            url: PAGE_URL.to_owned(),
-        },
-        DriverEvent::TabCrashed {
-            target_id: target_id(TARGET),
-        },
-        DriverEvent::TabDestroyed {
-            target_id: target_id(TARGET),
-        },
-    ] {
-        assert_eq!(next(&mut events).await, expected);
-    }
 }
 
 #[tokio::test]

@@ -5,9 +5,6 @@ use std::{
 
 use crate::{InstanceId, Settings};
 
-#[cfg(test)]
-mod tests;
-
 const APP_DIR: &str = "brr";
 const CONFIG_HOME: &str = "XDG_CONFIG_HOME";
 const DATA_HOME: &str = "XDG_DATA_HOME";

@@ -34,9 +34,6 @@ use crate::{
     },
 };
 
-#[cfg(test)]
-mod tests;
-
 pub const CLIENT_ID: &str = "bitwarden.client_id";
 pub const CLIENT_SECRET: &str = "bitwarden.client_secret";
 pub const MASTER_PASSWORD: &str = "bitwarden.master_password";

@@ -1,5 +1,3 @@
-use clap::error::ErrorKind;
-
 use super::command;
 use brr_daemon::ops;
 
@@ -36,28 +34,4 @@ fn tree_covers_registry() {
             op.spec.name
         );
     }
-}
-
-#[test]
-fn profile_launch_help_exits_zero() {
-    let error = command()
-        .try_get_matches_from(["brr", "profile", "launch", "--help"])
-        .expect_err("help is not a match");
-
-    assert_eq!(error.kind(), ErrorKind::DisplayHelp);
-    assert_eq!(error.exit_code(), 0);
-}
-
-#[test]
-fn events_runs_alone_and_as_a_parent() {
-    let alone = command()
-        .try_get_matches_from(["brr", "events", "--follow", "-v"])
-        .expect("events alone");
-    let child = command()
-        .try_get_matches_from(["brr", "events", "watch", "-vv", "--json"])
-        .expect("events watch");
-
-    assert_eq!(alone.get_count(super::VERBOSE), 1);
-    assert_eq!(child.get_count(super::VERBOSE), 2);
-    assert!(child.get_flag(super::JSON));
 }

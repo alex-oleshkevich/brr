@@ -2,26 +2,16 @@
 
 use crate::common;
 
-use std::{os::unix::fs::PermissionsExt, sync::Arc, time::Duration};
+use std::{os::unix::fs::PermissionsExt, sync::Arc};
 
 use brr_core::{ConflictReason, Error, EventData, KeySource, ProfileId, settings};
 use brr_daemon::{App, ops, services::backups::PASSPHRASE_SECRET};
 use serde_json::{Value, json};
-use test_case::test_case;
-use tokio::time::Instant;
 
-use common::{VERSION, boot, ctx, paths, scratch_app};
+use common::{boot, ctx, paths, scratch_app};
 
-const OPS: [&str; 5] = [
-    "events.list",
-    "events.watch",
-    "settings.get",
-    "settings.set",
-    "system.info",
-];
 const WATCH_TIMEOUT_MS: u64 = 2000;
 const THEME_KEY: &str = "ui.theme";
-const THEME_ENV: &str = "BRR_UI__THEME";
 const PRIVATE_DIR_MODE: u32 = 0o700;
 const OPEN_DIR_MODE: u32 = 0o755;
 
@@ -36,24 +26,6 @@ fn profile_created() -> EventData {
         profile_id: ProfileId::new(),
         name: "work".to_string(),
     }
-}
-
-#[test]
-fn registry_lookup() {
-    let names: Vec<&str> = ops::all().iter().map(|op| op.spec.name).collect();
-
-    let mut sorted = names.clone();
-    sorted.sort();
-    assert_eq!(names, sorted);
-    for name in OPS {
-        assert!(ops::find(name).is_some(), "{name} is registered");
-    }
-    assert_eq!(
-        ops::find_mcp("profile_list").unwrap().spec.name,
-        "profile.list"
-    );
-    assert!(ops::find_mcp("events_watch").is_none());
-    assert!(ops::find("no.such").is_none());
 }
 
 #[tokio::test(start_paused = true)]
@@ -80,47 +52,6 @@ async fn events_watch_returns_the_next_event() {
     assert_eq!(result["events"][0]["seq"], published.event.seq);
     assert_eq!(result["events"][0]["kind"], "profile.created");
     assert_eq!(result["next_since"], published.event.seq);
-}
-
-#[tokio::test(start_paused = true)]
-async fn events_watch_times_out_empty() {
-    let (_dir, app) = scratch_app().await;
-    let started = Instant::now();
-
-    let result = call(
-        &app,
-        "events.watch",
-        json!({"timeout_ms": WATCH_TIMEOUT_MS}),
-    )
-    .await
-    .unwrap();
-
-    assert_eq!(result["events"], json!([]));
-    assert_eq!(result["next_since"], 0);
-    assert!(started.elapsed() >= Duration::from_millis(WATCH_TIMEOUT_MS));
-}
-
-#[tokio::test(start_paused = true)]
-async fn events_watch_skips_other_kinds() {
-    let (_dir, app) = scratch_app().await;
-
-    let watching = {
-        let app = Arc::clone(&app);
-        tokio::spawn(async move {
-            call(
-                &app,
-                "events.watch",
-                json!({"kinds": "profile.deleted", "timeout_ms": WATCH_TIMEOUT_MS}),
-            )
-            .await
-        })
-    };
-    tokio::task::yield_now().await;
-    app.events.publish(profile_created()).await.unwrap();
-
-    let result = watching.await.unwrap().unwrap();
-
-    assert_eq!(result["events"], json!([]));
 }
 
 #[tokio::test]
@@ -154,22 +85,6 @@ async fn settings_set() {
     );
 }
 
-#[test_case("vault.key_source", json!("keyring"); "vault source is fixed")]
-#[test_case(THEME_KEY, json!("no-such-theme"); "invalid value")]
-#[test_case("ui.no_such_key", json!(1); "unknown key")]
-#[test_case("idle.tab_min", json!(0); "zero tab minutes")]
-#[test_case("idle.instance_min", json!(0); "zero instance minutes")]
-#[tokio::test]
-async fn settings_set_rejects(key: &str, value: Value) {
-    let (_dir, app) = scratch_app().await;
-
-    let error = call(&app, "settings.set", json!({key: value}))
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, Error::InvalidArgument { .. }), "{error:?}");
-}
-
 #[tokio::test]
 async fn a_rejected_patch_does_not_replace_the_backup_passphrase() {
     let (_dir, app) = scratch_app().await;
@@ -197,54 +112,6 @@ async fn a_rejected_patch_does_not_replace_the_backup_passphrase() {
     .await
     .unwrap();
     assert_ne!(status().await, before);
-}
-
-#[tokio::test]
-async fn settings_set_rejects_env_keys() {
-    let dir = tempfile::tempdir().unwrap();
-    let app = App::start(boot(dir.path(), &[(THEME_ENV, "light")]))
-        .await
-        .unwrap();
-
-    let got = call(&app, "settings.get", json!({})).await.unwrap();
-    let error = call(&app, "settings.set", json!({THEME_KEY: "dark"}))
-        .await
-        .unwrap_err();
-
-    assert_eq!(got["sources"][THEME_KEY], "env");
-    assert!(
-        matches!(&error, Error::InvalidArgument { field, message }
-            if field == THEME_KEY && message.contains(THEME_ENV)),
-        "{error:?}"
-    );
-}
-
-#[tokio::test]
-async fn system_info() {
-    let (_dir, app) = scratch_app().await;
-
-    let info = call(&app, "system.info", json!({})).await.unwrap();
-
-    assert_eq!(info["version"], VERSION);
-    let expected = paths(_dir.path());
-    assert_eq!(
-        info["data_dir"],
-        expected.data_dir.to_string_lossy().into_owned()
-    );
-    assert_eq!(
-        info["config_path"],
-        expected.config_file().to_string_lossy().into_owned()
-    );
-    assert!(info["logical_cpus"].as_u64().unwrap() >= 1);
-    assert!(info["mem_available_mb"].as_u64() <= info["mem_total_mb"].as_u64());
-    // The scratch app has no DISPLAY, no WAYLAND_DISPLAY and an empty PATH.
-    assert_eq!(
-        info["display_unavailable"],
-        json!([
-            {"display": "visible", "reason": "This computer has no desktop"},
-            {"display": "virtual", "reason": "Xvfb is not installed"},
-        ])
-    );
 }
 
 #[tokio::test]

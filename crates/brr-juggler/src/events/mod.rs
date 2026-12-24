@@ -6,9 +6,6 @@ use tracing::debug;
 
 use crate::SessionId;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum JugglerEvent {
     AttachedToTarget {

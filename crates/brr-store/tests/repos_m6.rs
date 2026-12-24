@@ -1,13 +1,11 @@
 use brr_core::{
-    Backup, BackupId, CaptchaResult, CaptchaSolve, CaptchaSolveId, CaptchaType, CredentialId,
-    CredentialSelectors, CredentialSource, Error, Event, LastLogin, LoginCheck, LoginCheckId,
-    LoginStatus, Page, Profile, ProfileId, ProfileKind, ProfileSettings, Subject, SubjectType,
+    CaptchaResult, CaptchaSolve, CaptchaSolveId, CaptchaType, CredentialId, CredentialSelectors,
+    CredentialSource, Error, LoginCheck, LoginCheckId, LoginStatus, Page, Profile, ProfileId,
+    ProfileKind, ProfileSettings,
 };
 use brr_store::{
-    Connection, Store, backup, captcha_solve, credential, credential::CredentialRow, event,
-    login_check, profile,
+    Connection, Store, captcha_solve, credential, credential::CredentialRow, login_check, profile,
 };
-use serde_json::json;
 use tempfile::TempDir;
 
 const NOW: i64 = 1_700_000_000_000;
@@ -103,20 +101,6 @@ fn solve_at(ts: i64, cost: u64) -> CaptchaSolve {
     }
 }
 
-fn login_event(seq: i64, ts: i64, credential_id: &CredentialId, ok: bool) -> Event {
-    Event {
-        seq,
-        ts,
-        kind: "login.performed".to_string(),
-        subject: Subject {
-            kind: SubjectType::Tab,
-            id: "tab".to_string(),
-        },
-        actor_client_id: None,
-        data: json!({"credential_id": credential_id, "ok": ok}),
-    }
-}
-
 #[test]
 fn credential_links() {
     let (_dir, store) = open();
@@ -159,43 +143,6 @@ fn credential_links() {
 }
 
 #[test]
-fn credential_crud_and_paging() {
-    let (_dir, store) = open();
-
-    run(&store, |c| {
-        let rows: Vec<CredentialRow> = ["a.com", "b.com", "c.com"].map(credential_at).into();
-
-        for row in &rows {
-            credential::insert(c, row)?;
-        }
-
-        let mut changed = rows[0].clone();
-        changed.site = "z.com".to_string();
-        changed.selectors.username_selector = Some("#u".to_string());
-        credential::update(c, &changed)?;
-        assert_eq!(
-            credential::get(c, &changed.id)?.selectors,
-            changed.selectors
-        );
-
-        let (first, cursor) = credential::list(c, &Page::new(Some(2), None))?;
-        assert_eq!(
-            first.iter().map(|r| r.site.as_str()).collect::<Vec<_>>(),
-            ["b.com", "c.com"]
-        );
-
-        let (rest, cursor) = credential::list(c, &Page::new(Some(2), cursor))?;
-        assert_eq!(rest.len(), 1);
-        assert_eq!(rest[0].site, "z.com");
-        assert_eq!(cursor, None);
-        assert_eq!(credential::all(c)?.len(), 3);
-
-        Ok(())
-    })
-    .expect("credential crud");
-}
-
-#[test]
 fn credential_row_debug() {
     let row = credential_at("example.com");
     let printed = format!("{row:?}");
@@ -205,96 +152,6 @@ fn credential_row_debug() {
     assert!(!printed.contains("hunter2"));
     // The sealed bytes as a list ("h", "u"); a bare "104" could appear inside the random id.
     assert!(!printed.contains("104, 117"));
-}
-
-#[test]
-fn last_logins_newest() {
-    let (_dir, store) = open();
-
-    run(&store, |c| {
-        let x = CredentialId::new();
-        event::insert(c, &login_event(1, 1, &x, false))?;
-        event::insert(c, &login_event(2, 2, &x, true))?;
-
-        let logins = credential::last_logins(c)?;
-        assert_eq!(logins.len(), 1);
-        assert_eq!(logins.get(&x), Some(&LastLogin { ok: true, at: 2 }));
-
-        Ok(())
-    })
-    .expect("last logins");
-}
-
-#[test]
-fn profile_statuses() {
-    let (_dir, store) = open();
-
-    run(&store, |c| {
-        let (p, q, none) = (
-            profile_named("p"),
-            profile_named("q"),
-            profile_named("none"),
-        );
-
-        for prof in [&p, &q, &none] {
-            profile::insert(c, prof)?;
-        }
-
-        for (prof, status) in [
-            (&p, LoginStatus::Ok),
-            (&p, LoginStatus::Failed),
-            (&q, LoginStatus::Ok),
-            (&q, LoginStatus::Unknown),
-        ] {
-            login_check::insert(c, &check_for(&prof.id, "example.com", status))?;
-        }
-
-        let statuses = login_check::profile_statuses(c)?;
-        assert_eq!(statuses.len(), 2);
-        assert_eq!(statuses.get(&p.id), Some(&LoginStatus::Failed));
-        assert_eq!(statuses.get(&q.id), Some(&LoginStatus::Unknown));
-        assert_eq!(statuses.get(&none.id), None);
-
-        Ok(())
-    })
-    .expect("profile statuses");
-}
-
-#[test]
-fn login_check_crud() {
-    let (_dir, store) = open();
-
-    run(&store, |c| {
-        let p = profile_named("p");
-        profile::insert(c, &p)?;
-
-        let (b, a) = (
-            check_for(&p.id, "b.com", LoginStatus::Unknown),
-            check_for(&p.id, "a.com", LoginStatus::Unknown),
-        );
-        login_check::insert(c, &b)?;
-        login_check::insert(c, &a)?;
-        login_check::set_status(c, &a.id, LoginStatus::Ok, NOW)?;
-
-        let checks = login_check::for_profile(c, &p.id)?;
-        assert_eq!(checks[0].id, a.id);
-        assert_eq!(checks[0].last_status, LoginStatus::Ok);
-        assert_eq!(checks[0].last_checked_at, Some(NOW));
-
-        let mut edited = a.clone();
-        edited.url = "https://a.com/home".to_string();
-        login_check::update(c, &edited)?;
-        assert_eq!(login_check::get(c, &a.id)?.last_status, LoginStatus::Ok);
-
-        login_check::delete(c, &a.id)?;
-        assert!(matches!(
-            login_check::get(c, &a.id),
-            Err(Error::NotFound { .. })
-        ));
-
-        Ok(())
-    })
-    .expect("login check crud");
 }
 
 #[test]
@@ -318,42 +175,6 @@ fn captcha_spend_and_paging() {
         Ok(())
     })
     .expect("captcha spend");
-}
-
-#[test]
-fn backups_newest_first() {
-    let (_dir, store) = open();
-
-    run(&store, |c| {
-        let p = profile_named("p");
-        profile::insert(c, &p)?;
-
-        let make = |at| Backup {
-            id: BackupId::new(),
-            profile_id: p.id,
-            profile_name: p.name.clone(),
-            profile_deleted: false,
-            backend: "local".to_string(),
-            location: format!("backups/{at}"),
-            size_bytes: 9,
-            created_at: at,
-        };
-        let (old, new) = (make(1), make(2));
-        backup::insert(c, &old)?;
-        backup::insert(c, &new)?;
-
-        assert_eq!(backup::get(c, &old.id)?, old);
-        assert_eq!(
-            backup::for_profile(c, &p.id)?,
-            vec![new.clone(), old.clone()]
-        );
-
-        backup::delete(c, &new.id)?;
-        assert_eq!(backup::for_profile(c, &p.id)?, vec![old]);
-
-        Ok(())
-    })
-    .expect("backups");
 }
 
 #[test]

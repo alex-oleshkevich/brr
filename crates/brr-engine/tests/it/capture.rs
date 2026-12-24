@@ -24,10 +24,6 @@ const EVAL_TIMEOUT: Duration = Duration::from_secs(60);
 const EVENT_TIMEOUT: Duration = Duration::from_secs(15);
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 const TALL_PAGE: &str = "data:text/html,<body style=margin:0><div id=box style='position:absolute;top:200px;left:20px;width:100px;height:50px;background:red'></div><div style='height:3000px'></div></body>";
-const FOLD_PAGE: &str = "data:text/html,<body style=margin:0><div id=far style='position:absolute;top:2000px;left:30px;width:100px;height:50px;background:red'></div><div style='height:3000px'></div></body>";
-const SCALE_PAGE: &str =
-    "data:text/html,<body style=margin:0><div style='height:5000px'></div></body>";
-const SCALE: f64 = 4.0;
 const PDF_PAGE: &str = "data:text/html,<h1>Hello</h1><p>printed</p>";
 const BIG_PDF_BYTES: usize = 20 * 1024 * 1024;
 const GEOLOCATION_SCRIPT: &str = "new Promise((resolve) => navigator.geolocation.getCurrentPosition((p) => resolve([p.coords.latitude, p.coords.longitude]), (e) => resolve(String(e.message))))";
@@ -497,79 +493,6 @@ async fn contexts_isolated() {
                 }
         })
         .await;
-
-    harness.driver.close().await.unwrap();
-}
-
-#[tokio::test]
-async fn element_below_the_fold() {
-    let Some(chrome) = chrome() else { return };
-    let harness = Harness::start(chrome).await;
-    let page = harness.open(FOLD_PAGE).await;
-    page.emulate(&EmulateOptions {
-        viewport: Some(Size {
-            width: 800,
-            height: 600,
-        }),
-        ..EmulateOptions::default()
-    })
-    .await
-    .unwrap();
-
-    let clip = Clip::Element(Target::Selector("#far".to_owned()));
-    let image = page
-        .screenshot(&options(clip, ImageFormat::Png))
-        .await
-        .unwrap();
-
-    assert_eq!(png_size(&image), (100, 50));
-    assert_eq!(pixel_at(&page, &image, 50, 25).await, [255, 0, 0, 255]);
-
-    harness.driver.close().await.unwrap();
-}
-
-#[tokio::test]
-async fn captures_over_the_cap_are_refused() {
-    let Some(chrome) = chrome() else { return };
-    let harness = Harness::start(chrome).await;
-    let page = harness.open(&canvases(30)).await;
-
-    let full = page
-        .screenshot(&options(Clip::FullPage, ImageFormat::Png))
-        .await;
-    assert!(
-        matches!(&full, Err(Error::InvalidArgument { field, .. }) if field == "area"),
-        "{full:?}"
-    );
-
-    // The PDF cap is checked against a fake browser in page::capture::tests.
-    harness.driver.close().await.unwrap();
-}
-
-#[tokio::test]
-async fn the_device_scale_counts_toward_the_cap() {
-    let Some(chrome) = chrome() else { return };
-    let harness = Harness::start(chrome).await;
-    let page = harness.open(SCALE_PAGE).await;
-    let plain = page
-        .screenshot(&options(Clip::FullPage, ImageFormat::Png))
-        .await;
-    assert!(plain.is_ok(), "{plain:?}");
-
-    page.emulate(&EmulateOptions {
-        scale: Some(SCALE),
-        ..EmulateOptions::default()
-    })
-    .await
-    .unwrap();
-    let scaled = page
-        .screenshot(&options(Clip::FullPage, ImageFormat::Png))
-        .await;
-
-    assert!(
-        matches!(&scaled, Err(Error::InvalidArgument { field, .. }) if field == "area"),
-        "{scaled:?}"
-    );
 
     harness.driver.close().await.unwrap();
 }

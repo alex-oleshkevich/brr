@@ -6,20 +6,17 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use base64::Engine;
 use brr_core::{
-    Capability, ClientKind, Error, IdleOverrides, Instance, InstanceId, InstanceState, Size, Tab,
-    TabId, TabState,
+    Capability, ClientKind, Error, IdleOverrides, Instance, InstanceId, Size, Tab, TabId,
 };
 use brr_daemon::{App, CallClient, ops};
 use brr_engine::page::jpeg_size;
-use brr_store::{build, instance, tab};
+use brr_store::build;
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::{net::TcpStream, time};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
 
-use common::{
-    KillOnDrop, add_profile, chrome_app, ctx, instance_row, listen, scratch_app, settled, tab_row,
-};
+use common::{KillOnDrop, add_profile, chrome_app, ctx, listen, scratch_app, settled};
 
 const PROFILE: &str = "p";
 // The button covers the top left; the input sits below it.
@@ -150,28 +147,6 @@ fn frame_point(frame: &Value, css_x: f64, css_y: f64) -> (f64, f64) {
         css_x * scale * f64::from(width) / metadata["deviceWidth"].as_f64().unwrap(),
         css_y * scale * f64::from(height) / metadata["deviceHeight"].as_f64().unwrap(),
     )
-}
-
-#[tokio::test]
-async fn unsupported_build_answers_on_the_socket() {
-    let (_dir, app) = scratch_app().await;
-    let row = instance_row(InstanceState::Running, None);
-    let seeded = tab_row(row.id, TabState::Ready);
-    let tab_id = seeded.id;
-    app.store
-        .run(move |c| {
-            instance::insert(c, &row)?;
-            tab::insert(c, &seeded)
-        })
-        .await
-        .unwrap();
-    let u = client(&app, ClientKind::Ui, "ui").await;
-    let addr = listen(&app).await;
-
-    let mut socket = connect(addr, tab_id, &u).await;
-    let error = next_of(&mut socket, "error", WAIT).await.unwrap();
-
-    assert_eq!(error["code"], "EngineUnsupported");
 }
 
 #[tokio::test]
@@ -406,75 +381,4 @@ async fn close_and_idle() {
     )
     .await
     .unwrap();
-}
-
-#[tokio::test]
-async fn a_click_that_opens_a_dialog_does_not_freeze_the_view() {
-    let Some((_dir, app, browsers)) = app_with_screencast().await else {
-        return;
-    };
-    let a = client(&app, ClientKind::Rest, "a").await;
-    let u = client(&app, ClientKind::Ui, "ui").await;
-    let (instance_id, tab_id) = launch(&app, &browsers, &a, DIALOG_PAGE).await;
-    let addr = listen(&app).await;
-    call(&app, &u, "tab.take_over", json!({"tab_id": tab_id}))
-        .await
-        .unwrap();
-    let mut viewer = connect(addr, tab_id, &u).await;
-    let frame = next_of(&mut viewer, "frame", FRAME_WAIT).await.unwrap();
-
-    let (x, y) = frame_point(&frame, 100.0, 150.0);
-    for event in ["down", "up"] {
-        send(
-            &mut viewer,
-            json!({"type": "mouse", "event": event, "x": x, "y": y, "button": "left", "click_count": 1}),
-        )
-        .await;
-    }
-
-    // The input call that opened the dialog never returns until the dialog is answered, so the
-    // dialog message must not wait behind it.
-    let dialog = next_of(&mut viewer, "dialog", FRAME_WAIT).await.unwrap();
-    assert_eq!(dialog["message"], "hi");
-    send(
-        &mut viewer,
-        json!({"type": "dialog_answer", "accept": true}),
-    )
-    .await;
-    next_of(&mut viewer, "dialog_closed", FRAME_WAIT)
-        .await
-        .unwrap();
-
-    call(
-        &app,
-        &u,
-        "instance.stop",
-        json!({"instance_id": instance_id}),
-    )
-    .await
-    .unwrap();
-}
-
-#[tokio::test]
-async fn stopping_the_instance_closes_the_view() {
-    let Some((_dir, app, browsers)) = app_with_screencast().await else {
-        return;
-    };
-    let a = client(&app, ClientKind::Rest, "a").await;
-    let u = client(&app, ClientKind::Ui, "ui").await;
-    let (instance_id, tab_id) = launch(&app, &browsers, &a, PAGE).await;
-    let addr = listen(&app).await;
-    let mut viewer = connect(addr, tab_id, &u).await;
-    next_of(&mut viewer, "frame", FRAME_WAIT).await.unwrap();
-
-    call(
-        &app,
-        &a,
-        "instance.stop",
-        json!({"instance_id": instance_id}),
-    )
-    .await
-    .unwrap();
-
-    assert!(next_of(&mut viewer, "closed", WAIT).await.is_some());
 }

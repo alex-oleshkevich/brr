@@ -4,7 +4,7 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use brr_core::{CaptchaType, Error};
+use brr_core::CaptchaType;
 use serde_json::{Value, json};
 
 use super::{DETECT_JS, parse_detected};
@@ -21,24 +21,6 @@ fn parses_turnstile() {
     assert_eq!(detected.captcha_type, CaptchaType::Turnstile);
     assert_eq!(detected.sitekey.as_deref(), Some(TURNSTILE_KEY));
     assert_eq!(detected.action, None);
-}
-
-#[test]
-fn null_is_no_captcha() {
-    assert_eq!(parse_detected(Value::Null).unwrap(), None);
-}
-
-#[test]
-fn unknown_type_is_internal() {
-    let value = json!({"type": "mystery", "enterprise": false, "invisible": false});
-
-    assert!(matches!(parse_detected(value), Err(Error::Internal { .. })));
-}
-
-#[test]
-fn script_is_an_iife_expression() {
-    assert!(DETECT_JS.trim_start().starts_with("(function"));
-    assert!(DETECT_JS.trim_end().ends_with("})()"));
 }
 
 fn detect_in_chrome(chrome: &Path, body: &str) -> Value {

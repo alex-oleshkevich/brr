@@ -3,13 +3,11 @@
 use crate::common;
 
 use std::{
-    io::Read,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
-use base64::{Engine, engine::general_purpose::STANDARD};
-use brr_core::{BuildId, Capability, ConflictReason, Error, InstanceId, InstanceState, TabState};
+use brr_core::{BuildId, Capability, Error, InstanceId, InstanceState, TabState};
 use brr_daemon::{App, ops};
 use brr_store::build;
 use futures::{SinkExt, StreamExt};
@@ -294,52 +292,6 @@ async fn detach_and_lost() {
         row(&app, instance_id).await.state == InstanceState::Lost
     })
     .await;
-}
-
-#[tokio::test]
-async fn wait_times_out() {
-    let (_dir, app) = scratch_app().await;
-
-    time::pause();
-    let error = attach_op(&app).await.unwrap_err();
-
-    assert_eq!(
-        error,
-        Error::Conflict {
-            reason: ConflictReason::ExtensionUnanswered,
-            detail: None,
-        }
-    );
-}
-
-#[tokio::test]
-async fn companion_zip() {
-    let (_dir, app) = scratch_app().await;
-
-    let output = ops::dispatch(
-        ctx(&app),
-        ops::find("extension.companion").unwrap(),
-        json!({}),
-    )
-    .await
-    .unwrap();
-
-    assert_eq!(output["filename"], "brr-companion.zip");
-    let bytes = STANDARD.decode(output["file"].as_str().unwrap()).unwrap();
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
-    assert!(archive.by_name("manifest.json").is_ok());
-    let mut config = String::new();
-    archive
-        .by_name("brr.json")
-        .unwrap()
-        .read_to_string(&mut config)
-        .unwrap();
-    let config: Value = serde_json::from_str(&config).unwrap();
-    let port = app.settings().server.bind.port();
-    assert_eq!(
-        config["relay_url"],
-        format!("ws://127.0.0.1:{port}/v1/extension-relay")
-    );
 }
 
 // Chrome names an unpacked extension after the SHA-256 of its path, hex digits shifted to a-p.

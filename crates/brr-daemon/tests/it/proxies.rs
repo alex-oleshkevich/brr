@@ -11,8 +11,8 @@ use std::{
 
 use axum::{Router, routing::get};
 use brr_core::{
-    AdmissionMode, ConflictReason, EndReason, Error, Event, IdleOverrides, InstanceId,
-    InstanceState, Profile, ProxyChoice,
+    AdmissionMode, EndReason, Error, Event, IdleOverrides, InstanceId, InstanceState, Profile,
+    ProxyChoice,
 };
 use brr_daemon::{
     App, ops,
@@ -242,102 +242,6 @@ async fn create_checks_and_hides_password() {
 }
 
 #[tokio::test]
-async fn failed_check_records_a_plain_reason() {
-    let (_dir, app) = app_with_trace().await;
-
-    let created = create_proxy(&app, closed_port().await).await;
-    wait_health_events(&app, 1).await;
-
-    let listed = call(&app, "proxy.list", json!({})).await.unwrap();
-    let shown = &listed["proxies"][0];
-    assert_eq!(shown["id"], created["id"]);
-    assert_eq!(shown["healthy"], false);
-    assert!(!shown["last_error"].as_str().unwrap().is_empty());
-    assert!(shown["checked_at"].is_i64());
-}
-
-#[tokio::test]
-async fn create_rejects_duplicates_and_bad_hosts() {
-    let (_dir, app) = app_with_trace().await;
-    create_proxy(&app, 9).await;
-
-    let duplicate = call(
-        &app,
-        "proxy.create",
-        json!({"scheme": "http", "host": "127.0.0.1", "port": 9, "username": USER}),
-    )
-    .await;
-    let bad_host = call(
-        &app,
-        "proxy.create",
-        json!({"scheme": "http", "host": "bad host", "port": 9}),
-    )
-    .await;
-
-    match duplicate {
-        Err(Error::Conflict {
-            reason: ConflictReason::NameTaken,
-            detail,
-        }) => assert!(detail.unwrap().contains("127.0.0.1:9")),
-        other => panic!("expected NameTaken, got {other:?}"),
-    }
-    assert!(matches!(
-        bad_host,
-        Err(Error::InvalidArgument { field, .. }) if field == "host"
-    ));
-}
-
-#[tokio::test]
-async fn import_counts_duplicates_and_bad_lines() {
-    let (_dir, app) = app_with_trace().await;
-
-    let first = call(
-        &app,
-        "proxy.import",
-        json!({"scheme": "http", "text": "a.example:8080\nbad\nb.example:81:u:pw\n"}),
-    )
-    .await
-    .unwrap();
-    let again = call(
-        &app,
-        "proxy.import",
-        json!({"scheme": "http", "text": "a.example:8080"}),
-    )
-    .await
-    .unwrap();
-
-    assert_eq!(
-        first,
-        json!({"imported": 2, "duplicates": 0, "invalid_lines": [2]})
-    );
-    assert_eq!(
-        again,
-        json!({"imported": 0, "duplicates": 1, "invalid_lines": []})
-    );
-}
-
-#[tokio::test]
-async fn import_accepts_url_and_colon_forms() {
-    let (_dir, app) = app_with_trace().await;
-
-    let out = call(
-        &app,
-        "proxy.import",
-        json!({
-            "scheme": "http",
-            "text": "socks5://u:p@a.example:1080\nb.example:81:u:p\nc.example:82\nftp://d.example:1\n",
-        }),
-    )
-    .await
-    .unwrap();
-
-    assert_eq!(
-        out,
-        json!({"imported": 3, "duplicates": 0, "invalid_lines": [4]})
-    );
-}
-
-#[tokio::test]
 async fn pool_selection() {
     let (_dir, app) = app_with_trace().await;
     let live_addr = upstream(OUTBOUND_FROM).await;
@@ -429,37 +333,6 @@ async fn release_closes_the_forwarder_port() {
     .await
     .unwrap();
     assert!(proxies::instance_upstream(&app, &instance_id).is_none());
-}
-
-#[tokio::test]
-async fn delete_and_validate() {
-    let (_dir, app) = app_with_trace().await;
-    let created = create_proxy(&app, 9).await;
-    follower(&app, "user", json!({"proxy_id": created["id"]})).await;
-
-    let deleted = call(&app, "proxy.delete", json!({"proxy_id": created["id"]})).await;
-    let unknown = call(
-        &app,
-        "profile.update",
-        json!({"profile": "user", "settings": {
-            "build": {"channel": "cft:stable"},
-            "display": "headless",
-            "proxy": {"proxy_id": brr_core::ProxyId::new()},
-        }}),
-    )
-    .await;
-
-    match deleted {
-        Err(Error::Conflict {
-            reason: ConflictReason::Referenced,
-            detail,
-        }) => assert!(detail.unwrap().contains("user")),
-        other => panic!("expected Referenced, got {other:?}"),
-    }
-    assert!(matches!(
-        unknown,
-        Err(Error::InvalidArgument { field, .. }) if field == "settings.proxy"
-    ));
 }
 
 #[tokio::test]

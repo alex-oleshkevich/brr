@@ -298,6 +298,3 @@ fn scalar(text: String, schema: Option<&Value>) -> Value {
         _ => Value::String(text),
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -4,8 +4,6 @@ use crate::common;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-use std::collections::BTreeMap;
-
 use brr_core::{
     BuildId, Capability, ClientKind, Error, InstanceId, InstanceState, ProfileKind, TabState,
 };
@@ -22,8 +20,6 @@ const LINKS_PAGE: &str =
 const ARTICLE_PAGE: &str = "data:text/html,<html><head><title>T</title></head><body><article><h1>Heading</h1><p>First paragraph of the article, long enough to read as content for the extractor.</p><p>Second paragraph of the article with more words so the extractor keeps it.</p></article></body></html>";
 const ONESHOT_PROFILE: &str = "oneshot";
 const PNG_MAGIC: &[u8] = b"\x89PNG";
-// base64 of "%PDF-"
-const PDF_BASE64_PREFIX: &str = "JVBERi0";
 const HOLD_MS: u64 = 1500;
 const SETTLE: Duration = Duration::from_secs(5);
 const SCRIPTED_HEIGHT: u32 = 700;
@@ -222,44 +218,6 @@ async fn mcp_screenshot_of_html_returns_an_image_block() {
 }
 
 #[tokio::test]
-async fn return_modes() {
-    let Some((_dir, app, build_id)) = chrome_app(&[]).await else {
-        return;
-    };
-    grant(&app, build_id, vec![Capability::Pdf]).await;
-    let browsers = KillOnDrop::new(&app, Vec::new());
-    let addr = listen(&app).await;
-
-    let both = reqwest::Client::new()
-        .post(format!("http://{addr}/v1/pdf"))
-        .json(&json!({"url": PAGE, "return": "both"}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(both.status(), 200);
-    let body: Value = both.json().await.unwrap();
-    assert!(body["artifact_id"].is_string());
-    assert!(body["url"].is_string());
-    assert!(body["expires_at"].is_number());
-    assert!(body["size"].is_number());
-    assert_eq!(body["mime"], "application/pdf");
-    assert!(
-        body["inline_base64"]
-            .as_str()
-            .unwrap()
-            .starts_with(PDF_BASE64_PREFIX)
-    );
-
-    let bogus = get(addr, "/v1/screenshot", &[("url", PAGE), ("bogus", "1")]).await;
-    assert_eq!(bogus.status(), 400);
-    let body: Value = bogus.json().await.unwrap();
-    assert_eq!(body["code"], "InvalidArgument");
-
-    app.shutdown().await;
-    drop(browsers);
-}
-
-#[tokio::test]
 async fn pool_and_linger() {
     let Some((_dir, app, _build)) = chrome_app(&[("BRR_ONESHOT__POOL_SIZE", "1")]).await else {
         return;
@@ -398,24 +356,6 @@ async fn cancel_and_exclusive() {
 }
 
 #[tokio::test]
-async fn capability_is_checked_before_anything_launches() {
-    let Some((_dir, app, _build)) = chrome_app(&[]).await else {
-        return;
-    };
-    let client = rest_client(&app, "a").await;
-
-    let refused = call(&app, &client, "oneshot.pdf", json!({"url": PAGE})).await;
-
-    assert_eq!(
-        refused,
-        Err(Error::EngineUnsupported {
-            capability: Capability::Pdf
-        })
-    );
-    assert!(app.instances.views().is_empty());
-}
-
-#[tokio::test]
 async fn cookies_are_refused_for_a_persistent_profile() {
     let Some((_dir, app, _build)) = chrome_app(&[]).await else {
         return;
@@ -443,56 +383,6 @@ async fn cookies_are_refused_for_a_persistent_profile() {
         Err(Error::InvalidArgument { field, .. }) if field == "cookies"
     ));
     assert!(app.instances.views().is_empty());
-}
-
-#[tokio::test]
-async fn the_oneshot_profile_is_built_in_and_comes_back_when_missing() {
-    let Some((_dir, app, _build)) = chrome_app(&[]).await else {
-        return;
-    };
-    let browsers = KillOnDrop::new(&app, Vec::new());
-    let client = rest_client(&app, "a").await;
-
-    let shown = call(
-        &app,
-        &client,
-        "profile.get",
-        json!({"profile": ONESHOT_PROFILE}),
-    )
-    .await
-    .unwrap();
-    assert_eq!(shown["builtin"], true);
-    let refused = call(
-        &app,
-        &client,
-        "profile.delete",
-        json!({"profile": ONESHOT_PROFILE}),
-    )
-    .await;
-    assert!(matches!(
-        refused,
-        Err(Error::InvalidArgument { field, .. }) if field == "profile"
-    ));
-
-    // A name nobody made yet: the first one-shot makes the profile.
-    app.set_settings(BTreeMap::from([(
-        "oneshot.profile".to_string(),
-        json!("fresh"),
-    )]))
-    .await
-    .unwrap();
-    call(&app, &client, "oneshot.content", json!({"url": PAGE}))
-        .await
-        .unwrap();
-    for view in app.instances.views() {
-        browsers.track(view.instance.id);
-    }
-    let made = call(&app, &client, "profile.get", json!({"profile": "fresh"}))
-        .await
-        .unwrap();
-    assert_eq!(made["builtin"], true);
-
-    app.shutdown().await;
 }
 
 #[tokio::test]

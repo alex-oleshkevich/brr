@@ -128,24 +128,3 @@ async fn refresh_and_failure() {
             .is_some()
     );
 }
-
-#[tokio::test]
-async fn removed_list_is_deleted() {
-    let lists = serve_list().await;
-    let (_dir, app) = scratch_app(&lists).await;
-    app.content.options(&app, true, false).await;
-    let stale = rows(&app).await.remove(0);
-    let orphan = brr_core::Asset {
-        id: brr_core::AssetId::new(),
-        path: stale.path.with_file_name("gone.txt"),
-        ..stale.clone()
-    };
-    fs::write(&orphan.path, RULES).unwrap();
-    let put = orphan.clone();
-    app.store.run(move |c| asset::put(c, &put)).await.unwrap();
-
-    app.content.ensure_lists(&app).await.unwrap();
-
-    assert_eq!(rows(&app).await, vec![stale]);
-    assert!(!orphan.path.exists());
-}

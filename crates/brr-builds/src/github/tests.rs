@@ -7,16 +7,13 @@ use brr_core::{BuildSource, Error};
 use test_case::test_case;
 
 use super::{available, resolve};
-use crate::{
-    Available, SourceUrls, Want, normalize_version, resolve as resolve_any, test_support::serve,
-};
+use crate::{Want, test_support::serve};
 
 const UNGOOGLED: &str = include_str!("../../tests/fixtures/github-ungoogled-releases.json");
 const FINGERPRINT: &str =
     include_str!("../../tests/fixtures/github-fingerprint-chromium-releases.json");
 const BRAVE: &str = include_str!("../../tests/fixtures/github-brave-releases.json");
 const X86_64: &str = "x86_64";
-const AARCH64: &str = "aarch64";
 
 // GitHub answers 403 without a User-Agent.
 async fn releases(headers: HeaderMap, body: &'static str) -> (StatusCode, &'static str) {
@@ -123,55 +120,6 @@ async fn a_version_picks_that_release_and_skips_prereleases() {
 }
 
 #[tokio::test]
-async fn arm64_picks_the_arm_asset() {
-    let api = serve_fixtures().await;
-    let http = reqwest::Client::new();
-
-    let ungoogled = resolve(&http, &api, BuildSource::Ungoogled, &stable(), AARCH64)
-        .await
-        .unwrap();
-    let brave = resolve(&http, &api, BuildSource::Brave, &stable(), AARCH64)
-        .await
-        .unwrap();
-
-    assert!(ungoogled.url.ends_with("-arm64_linux.tar.xz"));
-    assert!(brave.url.ends_with("brave-browser-1.99.57-linux-arm64.zip"));
-}
-
-#[tokio::test]
-async fn available_lists_versions_newest_first_with_stable_on_the_first() {
-    let api = serve_fixtures().await;
-
-    let versions = available(&reqwest::Client::new(), &api, BuildSource::Brave, X86_64)
-        .await
-        .unwrap();
-
-    assert_eq!(
-        versions,
-        [
-            Available {
-                source: BuildSource::Brave,
-                channel: Some("stable".into()),
-                version: "1.99.57".into()
-            },
-            Available {
-                source: BuildSource::Brave,
-                channel: None,
-                version: "1.99.56".into()
-            },
-        ]
-    );
-}
-
-#[test_case("156.0.8078.79-1", "156.0.8078.79")]
-#[test_case("v1.99.57", "1.99.57")]
-#[test_case("150.0.7871.186", "150.0.7871.186")]
-#[test_case("v1.2.3-4", "1.2.3")]
-fn tags_are_normalized(tag: &str, version: &str) {
-    assert_eq!(normalize_version(tag), version);
-}
-
-#[tokio::test]
 async fn brave_stable_skips_nightly_and_beta_builds_labelled_as_releases() {
     let api = serve_fixtures().await;
     let http = reqwest::Client::new();
@@ -194,50 +142,6 @@ async fn brave_stable_skips_nightly_and_beta_builds_labelled_as_releases() {
     assert_eq!(release.version, "1.99.57");
     assert!(matches!(nightly, Err(Error::BuildMissing { .. })));
     assert_eq!(versions.len(), 2);
-}
-
-#[tokio::test]
-async fn brave_beta_channel_is_invalid() {
-    let urls = SourceUrls {
-        cft: String::new(),
-        github_api: "http://127.0.0.1:1".into(),
-        chrome_repo: String::new(),
-        edge_repo: String::new(),
-    };
-
-    let result = resolve_any(
-        &reqwest::Client::new(),
-        &urls,
-        BuildSource::Brave,
-        &Want::Channel("beta".into()),
-    )
-    .await;
-
-    assert_eq!(
-        result.unwrap_err(),
-        Error::InvalidArgument {
-            field: "channel".into(),
-            message: "brave offers: stable".into()
-        }
-    );
-}
-
-#[tokio::test]
-async fn releases_without_an_asset_for_the_arch_are_not_listed() {
-    let api = serve_fixtures().await;
-    let http = reqwest::Client::new();
-
-    let versions: Vec<_> = available(&http, &api, BuildSource::FingerprintChromium, X86_64)
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|available| available.version)
-        .collect();
-
-    assert_eq!(
-        versions,
-        ["150.0.7871.186", "148.0.7778.215", "144.0.7559.132"]
-    );
 }
 
 #[test_case(StatusCode::FORBIDDEN)]

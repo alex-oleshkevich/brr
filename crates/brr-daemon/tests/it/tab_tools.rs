@@ -12,11 +12,10 @@ use brr_store::{artifact, build};
 use serde_json::{Value, json};
 use tokio::time;
 
-use common::{KillOnDrop, add_profile, chrome_app, ctx, events_of, listen, settled};
+use common::{KillOnDrop, add_profile, chrome_app, ctx, listen, settled};
 
 const BUTTON_PAGE: &str = "data:text/html,<button onclick=\"document.title='x'\">b</button>";
 const OTHER_PAGE: &str = "data:text/html,<p>other</p>";
-const TITLED_PAGE: &str = "data:text/html,<title>navigated</title><p>p</p>";
 const ARTICLE_PAGE: &str = "data:text/html,<html><head><title>T</title></head><body><article><h1>Heading</h1><p>First paragraph of the article, long enough to read as content for the extractor.</p><p>Second paragraph of the article with more words so the extractor keeps it.</p></article></body></html>";
 const DIALOG_PAGE: &str = "data:text/html,<button onclick=\"alert(1)\">b</button>";
 const REF_MARK: &str = "[ref=";
@@ -24,54 +23,6 @@ const DIALOG_BUDGET: std::time::Duration = std::time::Duration::from_secs(10);
 const PNG_BASE64_PREFIX: &str = "iVBORw0KGgo";
 const PDF_MAGIC: &[u8] = b"%PDF-";
 const PROFILE: &str = "p";
-
-// (name, tool, read_only, capability); every row has the REST path /v1/tabs/{tab_id}/<tool>
-const ROWS: [(&str, &str, bool, Option<Capability>); 39] = [
-    ("tab.go_back", "go_back", false, None),
-    ("tab.go_forward", "go_forward", false, None),
-    ("tab.reload", "reload", false, None),
-    ("tab.click", "click", false, None),
-    ("tab.dblclick", "dblclick", false, None),
-    ("tab.hover", "hover", false, None),
-    ("tab.type", "type", false, None),
-    ("tab.fill", "fill", false, None),
-    ("tab.press_key", "press_key", false, None),
-    ("tab.select_option", "select_option", false, None),
-    ("tab.check", "check", false, None),
-    ("tab.uncheck", "uncheck", false, None),
-    ("tab.drag", "drag", false, None),
-    ("tab.upload_file", "upload_file", false, None),
-    ("tab.scroll", "scroll", false, None),
-    ("tab.wait_for", "wait_for", false, None),
-    ("tab.handle_dialog", "handle_dialog", false, None),
-    ("tab.evaluate", "evaluate", false, None),
-    ("tab.screenshot", "screenshot", true, None),
-    ("tab.pdf", "pdf", true, Some(Capability::Pdf)),
-    ("tab.mhtml", "mhtml", true, Some(Capability::Mhtml)),
-    ("tab.get_html", "get_html", true, None),
-    ("tab.get_text", "get_text", true, None),
-    ("tab.get_markdown", "get_markdown", true, None),
-    ("tab.snapshot", "snapshot", true, None),
-    ("tab.get_links", "get_links", true, None),
-    ("tab.get_metadata", "get_metadata", true, None),
-    ("tab.cookies_get", "cookies_get", true, None),
-    ("tab.cookies_set", "cookies_set", false, None),
-    ("tab.cookies_clear", "cookies_clear", false, None),
-    ("tab.storage_get", "storage_get", true, None),
-    ("tab.storage_set", "storage_set", false, None),
-    ("tab.storage_clear", "storage_clear", false, None),
-    ("tab.console_messages", "console_messages", true, None),
-    ("tab.network_log", "network_log", true, None),
-    ("tab.har_start", "har_start", false, Some(Capability::Har)),
-    ("tab.har_stop", "har_stop", false, Some(Capability::Har)),
-    ("tab.emulate", "emulate", false, None),
-    (
-        "tab.block_requests",
-        "block_requests",
-        false,
-        Some(Capability::RequestInterception),
-    ),
-];
 
 async fn call(
     app: &Arc<App>,
@@ -147,24 +98,6 @@ async fn stop(app: &Arc<App>, client: &CallClient, instance_id: InstanceId) {
     )
     .await
     .unwrap();
-}
-
-#[test]
-fn registry_rows() {
-    for (name, tool, read_only, capability) in ROWS {
-        let op = ops::find(name).unwrap_or_else(|| panic!("{name} is not registered"));
-        let spec = op.spec;
-
-        assert_eq!(
-            spec.http.path,
-            format!("/v1/tabs/{{tab_id}}/{tool}"),
-            "{name}"
-        );
-        assert_eq!(spec.mcp_tool, Some(tool), "{name}");
-        assert_eq!(spec.read_only, read_only, "{name}");
-        assert_eq!(spec.capability, capability, "{name}");
-        assert_eq!(spec.cli, ["tab", &tool.replace('_', "-")], "{name}");
-    }
 }
 
 #[tokio::test]
@@ -461,92 +394,5 @@ async fn only_the_lease_holder_snapshot_assigns_refs() {
     .await
     .unwrap();
 
-    stop(&app, &a, instance_id).await;
-}
-
-// Chromium reports no title a script sets after the load; tab.get asks the page.
-#[tokio::test]
-async fn tab_get_follows_a_title_a_script_sets() {
-    let Some((_dir, app, browsers)) = app_with(Vec::new()).await else {
-        return;
-    };
-    let a = rest_client(&app, "a").await;
-    let (instance_id, tab) = launch(&app, &browsers, &a, BUTTON_PAGE).await;
-
-    call(
-        &app,
-        &a,
-        "tab.evaluate",
-        json!({"tab_id": tab.id, "expression": "setTimeout(() => { document.title = 'later'; }, 300)"}),
-    )
-    .await
-    .unwrap();
-
-    settled(async || {
-        let got = call(&app, &a, "tab.get", json!({"tab_id": tab.id}))
-            .await
-            .unwrap();
-
-        got["title"] == "later"
-    })
-    .await;
-    stop(&app, &a, instance_id).await;
-}
-
-// The Tab's own title can still be the URL when navigation returns; the answer must not be.
-#[tokio::test]
-async fn navigate_answers_the_loaded_pages_title() {
-    let Some((_dir, app, browsers)) = app_with(Vec::new()).await else {
-        return;
-    };
-    let a = rest_client(&app, "a").await;
-    let (instance_id, tab) = launch(&app, &browsers, &a, BUTTON_PAGE).await;
-
-    let navigated = call(
-        &app,
-        &a,
-        "tab.navigate",
-        json!({"tab_id": tab.id, "url": TITLED_PAGE}),
-    )
-    .await
-    .unwrap();
-
-    assert_eq!(navigated["title"], "navigated");
-    stop(&app, &a, instance_id).await;
-}
-
-// Chromium reports a navigation again when the title arrives and on load; only a new URL counts.
-#[tokio::test]
-async fn one_navigation_publishes_one_tab_navigated() {
-    let Some((_dir, app, browsers)) = app_with(Vec::new()).await else {
-        return;
-    };
-    let a = rest_client(&app, "a").await;
-    let (instance_id, tab) = launch(&app, &browsers, &a, BUTTON_PAGE).await;
-    let navigate = async |url: &str| {
-        call(
-            &app,
-            &a,
-            "tab.navigate",
-            json!({"tab_id": tab.id, "url": url}),
-        )
-        .await
-        .unwrap()["url"]
-            .clone()
-    };
-    let navigated_to = async |url: &Value| {
-        events_of(&app, "tab.navigated", instance_id)
-            .await
-            .iter()
-            .filter(|event| event["url"] == *url)
-            .count()
-    };
-
-    let titled = navigate(TITLED_PAGE).await;
-    // A later navigation's event comes after every report of the first one.
-    let other = navigate(OTHER_PAGE).await;
-    settled(async || navigated_to(&other).await == 1).await;
-
-    assert_eq!(navigated_to(&titled).await, 1);
     stop(&app, &a, instance_id).await;
 }

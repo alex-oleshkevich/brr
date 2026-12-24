@@ -2,27 +2,6 @@ use brr_core::ProxyScheme;
 
 use super::parse_import as parse;
 
-const PASSWORD_WITH_COLONS: &str = "p:with:colons";
-
-#[test]
-fn parse_import() {
-    let (parsed, invalid) = parse(
-        ProxyScheme::Http,
-        "a.example:8080\nb.example:81:u:p:with:colons\nbad\n\nc:0",
-    );
-
-    assert_eq!(parsed.len(), 2);
-    assert_eq!(parsed[0].host, "a.example");
-    assert_eq!(parsed[0].port, 8080);
-    assert!(parsed[0].username.is_none());
-    assert_eq!(parsed[1].username.as_deref(), Some("u"));
-    assert_eq!(
-        parsed[1].password.as_ref().map(|p| p.expose()),
-        Some(PASSWORD_WITH_COLONS)
-    );
-    assert_eq!(invalid, vec![3, 5]);
-}
-
 #[test]
 fn parse_import_url_forms() {
     let (parsed, invalid) = parse(

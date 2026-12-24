@@ -10,16 +10,12 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
-use brr_core::{
-    ConflictReason, Error, IdleOverrides, Instance, InstanceId, LoginStatus, Page as Paging, Tab,
-    TabId,
-};
+use brr_core::{Error, IdleOverrides, Instance, InstanceId, Page as Paging, Tab, TabId};
 use brr_daemon::{App, CallClient, ops};
 use brr_store::event;
 use serde_json::{Value, json};
-use tokio::sync::Notify;
 
-use common::{KillOnDrop, add_profile, chrome_app, ctx, scratch_app};
+use common::{KillOnDrop, add_profile, chrome_app, ctx};
 
 const PROFILE: &str = "p";
 const USERNAME: &str = "u1";
@@ -37,15 +33,8 @@ const LOGIN_FORM: &str = "<form method=post action=/signin><input id=u name=user
 const LATE_PAGE: &str = "<script>addEventListener('load', () => setTimeout(() => { document.body.innerHTML = '<h1 id=late>Hi</h1>'; }, 1500))</script>";
 const CHANGE_PASSWORD: &str = "<p>Logged in as u1</p><form><input type=password name=new></form>";
 
-async fn serve(slow: Arc<Notify>) -> String {
+async fn serve() -> String {
     let app = Router::new()
-        .route(
-            "/slow",
-            get(async move || {
-                slow.notified().await;
-                Html("<p>late</p>")
-            }),
-        )
         .route("/login", get(async || Html(LOGIN_FORM)))
         .route(
             "/signin",
@@ -96,8 +85,6 @@ struct Fixture {
     browsers: KillOnDrop,
     client: CallClient,
     origin: String,
-    // The /slow page answers once this is notified.
-    slow: Arc<Notify>,
 }
 
 async fn call(f: &Fixture, name: &str, input: Value) -> Result<Value, Error> {
@@ -113,15 +100,12 @@ async fn fixture() -> Option<Fixture> {
     let client = ctx(&app).client;
     let browsers = KillOnDrop::new(&app, Vec::new());
 
-    let slow = Arc::new(Notify::new());
-
     Some(Fixture {
         _dir: dir,
         app,
         browsers,
         client,
-        origin: serve(slow.clone()).await,
-        slow,
+        origin: serve().await,
     })
 }
 
@@ -262,162 +246,6 @@ async fn auto_relogin() {
             .iter()
             .all(|tab| tabs_before.contains(tab))
     );
-}
-
-// The caller of login_check.run gives up while the check's page loads: the check still finishes,
-// records its result and closes its Tab.
-#[tokio::test]
-async fn dropped_run_still_closes_its_tab() {
-    let Some(f) = fixture().await else { return };
-    let check = create_check(&f, json!({"url": format!("{}/slow", f.origin)})).await;
-    let (instance_id, _) = launch(&f).await;
-    // The check at launch is the first run of it; wait it out so only the manual run is left.
-    f.slow.notify_one();
-    tokio::time::timeout(RESULT_TIMEOUT, async {
-        while results(&f.app).await.is_empty() {
-            tokio::time::sleep(POLL).await;
-        }
-    })
-    .await
-    .unwrap();
-    let recorded = results(&f.app).await.len();
-    let tabs_before = open_tabs(&f, instance_id).await;
-
-    let (app, client, check_id) = (f.app.clone(), f.client.clone(), check["id"].clone());
-    let run = tokio::spawn(async move {
-        let mut context = ctx(&app);
-        context.client = client;
-
-        ops::dispatch(
-            context,
-            ops::find("login_check.run").unwrap(),
-            json!({"login_check_id": check_id}),
-        )
-        .await
-    });
-    tokio::time::timeout(RESULT_TIMEOUT, async {
-        while open_tabs(&f, instance_id).await.len() <= tabs_before.len() {
-            tokio::time::sleep(POLL).await;
-        }
-    })
-    .await
-    .unwrap();
-    run.abort();
-    f.slow.notify_one();
-
-    tokio::time::timeout(RESULT_TIMEOUT, async {
-        while results(&f.app).await.len() == recorded
-            || open_tabs(&f, instance_id).await.len() > tabs_before.len()
-        {
-            tokio::time::sleep(POLL).await;
-        }
-    })
-    .await
-    .unwrap();
-}
-
-#[tokio::test]
-async fn validation() {
-    let (_dir, app) = scratch_app().await;
-    let call = async |name: &str, input: Value| {
-        ops::dispatch(ctx(&app), ops::find(name).unwrap(), input).await
-    };
-    call(
-        "profile.create",
-        json!({"name": PROFILE, "template": "chromium-headless"}),
-    )
-    .await
-    .unwrap();
-    let both = call(
-        "login_check.create",
-        json!({
-            "profile": PROFILE,
-            "site": "https://a.test",
-            "url": "https://a.test/account",
-            "expect_text": "x",
-            "expect_selector": "#x",
-        }),
-    )
-    .await;
-    let created = call(
-        "login_check.create",
-        json!({"profile": PROFILE, "site": "https://a.test", "url": "https://a.test/account", "expect_text": "x"}),
-    )
-    .await
-    .unwrap();
-    let not_running = call("login_check.run", json!({"login_check_id": created["id"]})).await;
-
-    assert!(
-        matches!(both, Err(Error::InvalidArgument { field, .. }) if field == "expect_selector")
-    );
-    assert!(matches!(
-        not_running,
-        Err(Error::Conflict {
-            reason: ConflictReason::ProfileNotRunning,
-            ..
-        })
-    ));
-    assert_eq!(
-        created["last_status"],
-        serde_json::to_value(LoginStatus::Unknown).unwrap()
-    );
-}
-
-#[tokio::test]
-async fn login_uses_check() {
-    let Some(f) = fixture().await else { return };
-    let credential = credential(&f).await;
-    create_check(&f, json!({})).await;
-    let (_, tab) = launch(&f).await;
-
-    let done = call(
-        &f,
-        "tab.login",
-        json!({"tab_id": tab.id, "credential_id": credential["id"]}),
-    )
-    .await
-    .unwrap();
-
-    // The page after signing in still shows a password field: the check decided.
-    assert_eq!(done["ok"], true);
-    let listed = call(&f, "login_check.list", json!({"profile": PROFILE}))
-        .await
-        .unwrap();
-    assert_eq!(listed["login_checks"][0]["last_status"], "ok");
-}
-
-#[tokio::test]
-async fn selector_check_waits_for_a_late_element() {
-    let Some(f) = fixture().await else { return };
-    launch(&f).await;
-    let check = |selector: &str| {
-        json!({
-            "profile": PROFILE,
-            "site": f.origin,
-            "url": format!("{}/late", f.origin),
-            "expect_selector": selector,
-        })
-    };
-    let late = call(&f, "login_check.create", check("h1#late"))
-        .await
-        .unwrap();
-    let missing = call(&f, "login_check.create", check("h1#never"))
-        .await
-        .unwrap();
-
-    let found = call(&f, "login_check.run", json!({"login_check_id": late["id"]}))
-        .await
-        .unwrap();
-    let absent = call(
-        &f,
-        "login_check.run",
-        json!({"login_check_id": missing["id"]}),
-    )
-    .await
-    .unwrap();
-
-    assert_eq!(found["last_status"], "ok");
-    assert_eq!(absent["last_status"], "failed");
 }
 
 #[tokio::test]

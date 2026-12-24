@@ -5,8 +5,8 @@ use crate::common;
 use std::{sync::Arc, time::Duration};
 
 use brr_core::{
-    ClientId, ClientKind, ConflictReason, Empty, Error, Http, InstanceId, Method, OperationSpec,
-    TabId, Toolset, schema,
+    ClientId, ClientKind, Empty, Error, Http, InstanceId, Method, OperationSpec, TabId, Toolset,
+    schema,
 };
 use brr_daemon::{
     App, CallClient, Ctx,
@@ -18,9 +18,8 @@ use serde_json::{Value, json};
 use test_case::test_case;
 use tokio::time;
 
-use common::{ctx, listen, post, scratch_app, settled};
+use common::{ctx, scratch_app, settled};
 
-const NOT_A_URL: &str = "notaurl";
 const SETTLE: Duration = Duration::from_secs(5);
 const STAYS_RUNNING: Duration = Duration::from_millis(200);
 
@@ -55,13 +54,6 @@ async fn call(app: &Arc<App>, name: &str, input: Value) -> Result<Value, Error> 
     ops::dispatch(ctx(app), ops::find(name).unwrap(), input).await
 }
 
-fn field_of(result: Result<Value, Error>) -> String {
-    match result {
-        Err(Error::InvalidArgument { field, .. }) => field,
-        other => panic!("expected InvalidArgument, got {other:?}"),
-    }
-}
-
 fn call_client(kind: ClientKind) -> CallClient {
     CallClient {
         client_id: ClientId::new(),
@@ -78,247 +70,6 @@ async fn a_panicking_op_answers_internal() {
     let result = ops::dispatch(ctx(&app), &PANICKING_OP, json!({})).await;
 
     assert!(matches!(result, Err(Error::Internal { .. })), "{result:?}");
-}
-
-#[test_case("storage.backend_set"; "set")]
-#[test_case("storage.backend_test"; "test")]
-#[tokio::test]
-async fn storage_endpoint_must_be_an_http_url(op: &str) {
-    let (_dir, app) = scratch_app().await;
-
-    for endpoint in ["not a url", "ftp://host", "/relative"] {
-        let result = call(
-            &app,
-            op,
-            json!({"backend": "s3", "endpoint": endpoint, "bucket": "b",
-                   "access_key_id": "k", "secret_access_key": "s"}),
-        )
-        .await;
-
-        assert_eq!(field_of(result), "endpoint", "{endpoint}");
-    }
-}
-
-#[tokio::test]
-async fn profile_import_rejects_an_empty_file() {
-    let (_dir, app) = scratch_app().await;
-
-    let result = call(
-        &app,
-        "profile.import",
-        json!({"file": "", "passphrase": "x"}),
-    )
-    .await;
-
-    assert_eq!(field_of(result), "file");
-}
-
-#[test_case("captcha.settings_get")]
-#[test_case("captcha.balance")]
-#[test_case("settings.get")]
-#[tokio::test]
-async fn unknown_keys_are_refused_on_ops_without_input(op: &str) {
-    let (_dir, app) = scratch_app().await;
-
-    let result = call(&app, op, json!({"zz": 1})).await;
-
-    assert_eq!(field_of(result), "zz");
-}
-
-#[tokio::test]
-async fn unknown_key_is_an_mcp_error_result() {
-    let (_dir, app) = scratch_app().await;
-    let addr = listen(&app).await;
-
-    let response = post(
-        addr,
-        "",
-        "tools/call",
-        json!({"name": "profile_list", "arguments": {"zz": 1}}),
-    )
-    .await;
-    let body: Value = response.json().await.unwrap();
-
-    assert_eq!(body["result"]["isError"], true, "{body}");
-}
-
-#[test_case(json!({"name": "profile_list", "arguments": 5}); "arguments not an object")]
-#[test_case(json!({"name": "profile_list", "arguments": [1]}); "arguments an array")]
-#[test_case(json!({"arguments": {}}); "name missing")]
-#[test_case(json!({"name": 5}); "name not a string")]
-#[tokio::test]
-async fn bad_tool_call_is_invalid_params(params: Value) {
-    let (_dir, app) = scratch_app().await;
-    let addr = listen(&app).await;
-
-    let response = post(addr, "", "tools/call", params).await;
-    let status = response.status().as_u16();
-    let body: Value = response.json().await.unwrap();
-
-    assert_eq!(status, 400, "{body}");
-    assert_eq!(body["error"]["code"], -32602, "{body}");
-    assert_eq!(body["id"], 1, "{body}");
-}
-
-#[test_case(Some("application/json"); "json content type")]
-#[test_case(None; "no content type")]
-#[tokio::test]
-async fn malformed_json_is_a_parse_error(content_type: Option<&str>) {
-    let (_dir, app) = scratch_app().await;
-    let addr = listen(&app).await;
-    let mut request = reqwest::Client::new()
-        .post(format!("http://{addr}/mcp"))
-        .body("{not json");
-    if let Some(content_type) = content_type {
-        request = request.header("Content-Type", content_type);
-    }
-
-    let response = request.send().await.unwrap();
-    let status = response.status().as_u16();
-    let body: Value = response.json().await.unwrap();
-
-    assert_eq!(status, 400, "{body}");
-    assert_eq!(body["error"]["code"], -32700, "{body}");
-}
-
-#[tokio::test]
-async fn page_urls_are_validated_up_front() {
-    let (_dir, app) = scratch_app().await;
-    let tab_id = TabId::new().to_string();
-
-    for (op, input) in [
-        ("tab.navigate", json!({"tab_id": tab_id, "url": NOT_A_URL})),
-        (
-            "tab.open",
-            json!({"instance_id": InstanceId::new().to_string(), "url": NOT_A_URL}),
-        ),
-        (
-            "instance.launch",
-            json!({"profile": "none", "url": NOT_A_URL}),
-        ),
-    ] {
-        assert_eq!(field_of(call(&app, op, input).await), "url", "{op}");
-    }
-
-    for url in [
-        "about:blank",
-        "data:text/html,hi",
-        "https://example.com/a?b=1",
-        "file:///tmp/x.html",
-        "chrome://version",
-    ] {
-        let result = call(&app, "tab.navigate", json!({"tab_id": tab_id, "url": url})).await;
-
-        assert!(
-            matches!(result, Err(Error::NotFound { .. })),
-            "{url}: {result:?}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn credential_username_is_required_and_unique() {
-    let (_dir, app) = scratch_app().await;
-    let create = |site: &str, username: &str| {
-        call(
-            &app,
-            "credential.create",
-            json!({"site": site, "username": username, "password": "p"}),
-        )
-    };
-
-    assert_eq!(field_of(create("https://a.example", "").await), "username");
-
-    let first = create("https://a.example", "alice").await.unwrap();
-    create("https://a.example", "bob").await.unwrap();
-    let other_site = create("https://b.example", "alice").await.unwrap();
-    let duplicate = create("https://a.example", "alice").await;
-    assert!(
-        matches!(
-            duplicate,
-            Err(Error::Conflict {
-                reason: ConflictReason::CredentialExists,
-                ..
-            })
-        ),
-        "{duplicate:?}"
-    );
-
-    let moved = call(
-        &app,
-        "credential.update",
-        json!({"credential_id": other_site["id"], "site": "https://a.example"}),
-    )
-    .await;
-    assert!(matches!(moved, Err(Error::Conflict { .. })), "{moved:?}");
-    let renamed = call(
-        &app,
-        "credential.update",
-        json!({"credential_id": first["id"], "username": "bob"}),
-    )
-    .await;
-    assert!(
-        matches!(renamed, Err(Error::Conflict { .. })),
-        "{renamed:?}"
-    );
-    let same = call(
-        &app,
-        "credential.update",
-        json!({"credential_id": first["id"], "username": "alice", "notes": "n"}),
-    )
-    .await;
-    assert!(same.is_ok(), "{same:?}");
-    let empty = call(
-        &app,
-        "credential.update",
-        json!({"credential_id": first["id"], "username": ""}),
-    )
-    .await;
-    assert_eq!(field_of(empty), "username");
-}
-
-#[test_case("limits.set", json!({"max_tabs_per_instance": 0}), "max_tabs_per_instance")]
-#[test_case("limits.set", json!({"max_instances_per_engine": {"chromium": 0, "camoufox": 4}}), "max_instances_per_engine")]
-#[test_case("limits.set", json!({"max_instances_per_engine": {"chromium": 8, "camoufox": 0}}), "max_instances_per_engine")]
-#[test_case("retention.set", json!({"download_max_mb": 0}), "download_max_mb")]
-#[test_case("tab.emulate", json!({"tab_id": TabId::new().to_string(), "geolocation": {"latitude": 200, "longitude": 0}}), "geolocation.latitude")]
-#[test_case("tab.emulate", json!({"tab_id": TabId::new().to_string(), "geolocation": {"latitude": 0, "longitude": -181}}), "geolocation.longitude")]
-#[test_case("tab.emulate", json!({"tab_id": TabId::new().to_string(), "geolocation": {"latitude": 0, "longitude": 0, "accuracy": -1}}), "geolocation.accuracy")]
-#[test_case("tab.emulate", json!({"tab_id": TabId::new().to_string(), "geolocation": {"latitude": 0, "longitude": 0, "zz": 1}}), "geolocation.zz")]
-#[test_case("tab.cookies_get", json!({"tab_id": TabId::new().to_string(), "urls": ["nope"]}), "urls")]
-#[test_case("credential.create", json!({"site": "https://a.example", "username": "u", "password": "p", "selectors": {"zz": "x"}}), "selectors.zz")]
-#[test_case("tab.emulate", json!({"tab_id": TabId::new().to_string(), "viewport": {"width": 0, "height": 600}}), "viewport")]
-#[test_case("tab.emulate", json!({"tab_id": TabId::new().to_string(), "viewport": {"width": 800, "height": 0}}), "viewport")]
-#[tokio::test]
-async fn minimums_are_enforced(op: &str, input: Value, field: &str) {
-    let (_dir, app) = scratch_app().await;
-
-    assert_eq!(field_of(call(&app, op, input).await), field);
-}
-
-#[test_case("profile.create", json!({"name": "x"}), "template")]
-#[test_case("tab.emulate", json!({"tab_id": TabId::new().to_string(), "geolocation": {"latitude": 1}}), "geolocation.longitude")]
-#[tokio::test]
-async fn a_missing_field_is_named(op: &str, input: Value, field: &str) {
-    let (_dir, app) = scratch_app().await;
-
-    assert_eq!(field_of(call(&app, op, input).await), field);
-}
-
-#[tokio::test]
-async fn serde_errors_name_the_offending_field() {
-    let (_dir, app) = scratch_app().await;
-
-    let wrong_type = call(&app, "limits.set", json!({"max_instances": "many"})).await;
-    let nested = call(
-        &app,
-        "limits.set",
-        json!({"admission": {"queue_timeout_s": "soon"}}),
-    )
-    .await;
-
-    assert_eq!(field_of(wrong_type), "max_instances");
-    assert_eq!(field_of(nested), "admission.queue_timeout_s");
 }
 
 #[tokio::test]

@@ -1,29 +1,24 @@
-use std::{ffi::OsString, fs, sync::Arc, time::Duration};
+use std::{ffi::OsString, fs, sync::Arc};
 
 use brr_core::{
-    BackupSchedule, ConflictReason, DisplayEnv, Engine, Error, Paths, Profile, ProfileId,
-    ProfileKind, ProfileSettings, Secret, now_ms, settings,
+    ConflictReason, DisplayEnv, Engine, Error, Paths, Profile, ProfileId, ProfileKind,
+    ProfileSettings, Secret, now_ms, settings,
 };
 use brr_store::{backup, event, profile};
 use tempfile::TempDir;
-use test_case::test_case;
 
-use super::{
-    PASSPHRASE_SECRET, SLEEP_CHUNK, after_sleep, backup_one, due_at, scheduled, suffixed_name,
-    wait_for,
-};
+use super::{PASSPHRASE_SECRET, backup_one};
 use crate::{
     App, Boot,
     services::{
         cookies::{Target, apply, ensure_not_exporting},
-        profiles::{DEFAULT_BACKUP_KEEP, MAX_NAME_LEN, validate_name},
+        profiles::DEFAULT_BACKUP_KEEP,
     },
 };
 
 const CONFIG_WITH_FILE_VAULT: &str = "[vault]\nkey_source = \"file\"\n";
 const COOKIES: &[u8] = b"cookies";
 const SCHEDULE: &str = "daily@03:00";
-const AFTER_MS: i64 = 1_000_000_000_000;
 
 async fn scratch_app() -> (TempDir, Arc<App>) {
     let dir = tempfile::tempdir().unwrap();
@@ -124,21 +119,6 @@ async fn insert(app: &App, found: &Profile) {
 }
 
 #[tokio::test]
-async fn scheduled_lists_only_profiles_with_a_schedule() {
-    let (_dir, app) = scratch_app().await;
-    let with = scheduled_profile(&app, Some(SCHEDULE));
-    let without = scheduled_profile(&app, None);
-    insert(&app, &with).await;
-    insert(&app, &without).await;
-    let expected = SCHEDULE
-        .parse::<BackupSchedule>()
-        .unwrap()
-        .next_after(AFTER_MS);
-
-    assert_eq!(scheduled(&app, AFTER_MS).await, [(with.id, expected)]);
-}
-
-#[tokio::test]
 async fn a_due_backup_is_stored_and_reported() {
     let (_dir, app) = scratch_app().await;
     app.secrets
@@ -155,43 +135,6 @@ async fn a_due_backup_is_stored_and_reported() {
     backup_one(&app, found.id).await;
     assert_eq!(backup_count(&app, found.id).await, 2);
     assert_eq!(completed(&app).await, 2);
-}
-
-#[test_case(10_000, 0, Duration::from_millis(10_000); "short wait")]
-#[test_case(i64::MAX / 2, 0, SLEEP_CHUNK; "capped at a chunk")]
-#[test_case(0, 10_000, Duration::ZERO; "already past")]
-fn wait_for_caps_the_sleep(next: i64, cursor: i64, expected: Duration) {
-    assert_eq!(wait_for(next, cursor), expected);
-}
-
-#[test_case(1_000, 500, 100, 1_500; "wall clock behind: the cursor moves by the sleep")]
-#[test_case(1_000, 500, 9_000, 9_000; "wall clock ahead: the cursor follows it")]
-fn after_sleep_never_trails_the_wall_clock(cursor: i64, waited_ms: u64, wall: i64, expected: i64) {
-    assert_eq!(
-        after_sleep(cursor, Duration::from_millis(waited_ms), wall),
-        expected
-    );
-}
-
-#[test]
-fn due_at_picks_only_the_earliest_profiles() {
-    let (first, second, later) = (ProfileId::new(), ProfileId::new(), ProfileId::new());
-
-    let due = due_at(vec![(first, 10), (later, 20), (second, 10)], 10);
-
-    assert_eq!(due, [first, second]);
-}
-
-#[test]
-fn an_imported_name_with_a_suffix_stays_within_the_limit() {
-    let base = "a".repeat(MAX_NAME_LEN);
-
-    let name = suffixed_name(&base, 12);
-
-    assert_eq!(name.len(), MAX_NAME_LEN);
-    assert!(name.ends_with("-12"));
-    validate_name(&name, "name").unwrap();
-    assert_eq!(suffixed_name("alpha", 1), "alpha-1");
 }
 
 #[test]

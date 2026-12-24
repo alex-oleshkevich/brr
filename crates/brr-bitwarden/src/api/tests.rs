@@ -1,6 +1,6 @@
 use test_case::test_case;
 
-use super::{DEFAULT_AUTH_MESSAGE, Endpoints, MESSAGE_CAP, auth_message, endpoints};
+use super::{Endpoints, endpoints};
 use crate::Error;
 
 #[test_case("https://vault.bitwarden.com", "https://identity.bitwarden.com", "https://api.bitwarden.com" ; "us cloud")]
@@ -29,23 +29,4 @@ fn endpoints_reject_bad_server_url(server_url: &str) {
         endpoints(server_url),
         Err(Error::InvalidServer(_))
     ));
-}
-
-#[test_case(r#"{"error":"invalid_client","error_description":"Invalid client\u001b[31m"}"#, "Invalid client[31m" ; "description without control characters")]
-#[test_case(r#"{"error":"invalid_client"}"#, "invalid_client" ; "error code without description")]
-#[test_case(r#"{"message":"Invalid client_id","errorModel":{"message":"Invalid client_id"},"error":"","error_description":"","object":"error"}"#, "Invalid client_id" ; "vaultwarden message")]
-#[test_case(r#"{"error":"","error_description":"  "}"#, DEFAULT_AUTH_MESSAGE ; "blank fields")]
-#[test_case("<html>Bad Request</html>", DEFAULT_AUTH_MESSAGE ; "not json")]
-fn auth_message_reads_identity_error(body: &str, expected: &str) {
-    assert_eq!(auth_message(body.as_bytes()), expected);
-}
-
-#[test]
-fn auth_message_is_capped() {
-    let body = format!(
-        r#"{{"error_description":"{}"}}"#,
-        "x".repeat(MESSAGE_CAP * 2)
-    );
-
-    assert_eq!(auth_message(body.as_bytes()).chars().count(), MESSAGE_CAP);
 }

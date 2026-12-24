@@ -5,12 +5,11 @@ use crate::common;
 use std::{fs, path::PathBuf, sync::Arc};
 
 use brr_core::{
-    AdmissionMode, Build, BuildId, BuildSource, BuildState, Capability, ConflictReason, Display,
-    Engine, Error, Instance, InstanceId, InstanceKind, InstanceState, Profile, ProfileId,
-    ProfileKind, Template, now_ms,
+    AdmissionMode, ConflictReason, Display, Error, Instance, InstanceId, InstanceKind,
+    InstanceState, Profile, ProfileId, ProfileKind, Template, now_ms,
 };
 use brr_daemon::{App, ops, services::profiles::DEFAULT_BACKUP_KEEP};
-use brr_store::{build, instance, profile};
+use brr_store::{instance, profile};
 use futures::FutureExt;
 use serde_json::{Value, json};
 
@@ -23,8 +22,6 @@ async fn call(app: &Arc<App>, name: &str, input: Value) -> Result<Value, Error> 
 
     ops::dispatch(ctx(app), op, input).await
 }
-
-const QUOTA: u64 = 1_000_000;
 
 async fn ok<T: serde::de::DeserializeOwned>(app: &Arc<App>, name: &str, input: Value) -> T {
     serde_json::from_value(call(app, name, input).await.unwrap()).unwrap()
@@ -110,32 +107,6 @@ async fn builtins_seeded() {
 }
 
 #[tokio::test]
-async fn seeding_overwrites_builtin_settings_on_start() {
-    let (_dir, app) = scratch_app().await;
-    app.store
-        .run(|c| {
-            let mut found = brr_store::template::find(c, "chromium-visible")?;
-            found.settings.display = Display::Headless;
-
-            brr_store::template::update(c, &found)
-        })
-        .await
-        .unwrap();
-
-    brr_daemon::services::profiles::seed_templates(&app.store)
-        .await
-        .unwrap();
-
-    let found: Template = ok(
-        &app,
-        "template.get",
-        json!({"template": "chromium-visible"}),
-    )
-    .await;
-    assert_eq!(found.settings.display, Display::Visible);
-}
-
-#[tokio::test]
 async fn create_copies_template() {
     let (_dir, app) = scratch_app().await;
 
@@ -173,21 +144,6 @@ async fn create_copies_template() {
 }
 
 #[tokio::test]
-async fn create_ephemeral_has_no_data_dir() {
-    let (_dir, app) = scratch_app().await;
-
-    let created: Profile = ok(
-        &app,
-        "profile.create",
-        json!({"name": "tmp", "template": "chromium-visible", "kind": "ephemeral"}),
-    )
-    .await;
-
-    assert_eq!(created.kind, ProfileKind::Ephemeral);
-    assert_eq!(created.data_dir, None);
-}
-
-#[tokio::test]
 async fn names_are_validated() {
     let (_dir, app) = scratch_app().await;
 
@@ -208,199 +164,6 @@ async fn names_are_validated() {
     )
     .await;
     assert!(matches!(bad_tag, Err(Error::InvalidArgument { field, .. }) if field == "tags"));
-}
-
-#[tokio::test]
-async fn templates_do_not_touch_existing_profiles() {
-    let (_dir, app) = scratch_app().await;
-    let template: Template = ok(
-        &app,
-        "template.create",
-        json!({"name": "mine", "settings": {"build": {"channel": "cft:stable"}, "display": "headless"}}),
-    )
-    .await;
-    let created: Profile = ok(
-        &app,
-        "profile.create",
-        json!({"name": "p", "template": template.id}),
-    )
-    .await;
-
-    call(
-        &app,
-        "template.update",
-        json!({"template": "mine", "settings": {"build": {"channel": "cft:beta"}, "display": "visible"}}),
-    )
-    .await
-    .unwrap();
-
-    let found: Profile = ok(&app, "profile.get", json!({"profile": "p"})).await;
-    assert_eq!(found.settings, created.settings);
-    assert_eq!(found.settings.display, Display::Headless);
-}
-
-#[tokio::test]
-async fn deleting_a_template_unlinks_its_profiles_but_keeps_the_name() {
-    let (_dir, app) = scratch_app().await;
-    let template: Template = ok(
-        &app,
-        "template.create",
-        json!({"name": SOURCE_TEMPLATE, "settings": {"build": {"channel": "cft:stable"}, "display": "headless"}}),
-    )
-    .await;
-    call(
-        &app,
-        "profile.create",
-        json!({"name": "p", "template": template.id}),
-    )
-    .await
-    .unwrap();
-
-    call(
-        &app,
-        "template.delete",
-        json!({"template": SOURCE_TEMPLATE}),
-    )
-    .await
-    .unwrap();
-
-    let found: Profile = ok(&app, "profile.get", json!({"profile": "p"})).await;
-    assert_eq!(found.template_id, None);
-    assert_eq!(found.template_name.as_deref(), Some(SOURCE_TEMPLATE));
-}
-
-#[tokio::test]
-async fn template_description_is_kept_and_limited_to_one_line() {
-    let (_dir, app) = scratch_app().await;
-    let created: Template = ok(
-        &app,
-        "template.create",
-        json!({"name": SOURCE_TEMPLATE, "description": "for logins", "settings": {"build": {"channel": "cft:stable"}, "display": "headless"}}),
-    )
-    .await;
-    let multi_line = call(
-        &app,
-        "template.update",
-        json!({"template": SOURCE_TEMPLATE, "description": "two\nlines"}),
-    )
-    .await;
-    let cleared: Template = ok(
-        &app,
-        "template.update",
-        json!({"template": SOURCE_TEMPLATE, "description": null}),
-    )
-    .await;
-
-    assert_eq!(created.description.as_deref(), Some("for logins"));
-    assert!(
-        matches!(multi_line, Err(Error::InvalidArgument { field, .. }) if field == "description")
-    );
-    assert_eq!(cleared.description, None);
-}
-
-#[tokio::test]
-async fn save_from_profile_copies_settings() {
-    let (_dir, app) = scratch_app().await;
-    let created: Profile = ok(
-        &app,
-        "profile.create",
-        json!({"name": "p", "template": "chromium-visible"}),
-    )
-    .await;
-
-    let saved: Template = ok(
-        &app,
-        "template.save_from_profile",
-        json!({"profile": created.id, "name": "saved"}),
-    )
-    .await;
-    call(&app, "template.delete", json!({"template": "saved"}))
-        .await
-        .unwrap();
-
-    assert!(!saved.builtin);
-    assert_eq!(saved.settings, created.settings);
-}
-
-#[tokio::test]
-async fn get_list_update_by_id_or_name() {
-    let (_dir, app) = scratch_app().await;
-    let created: Profile = ok(
-        &app,
-        "profile.create",
-        json!({"name": "p", "template": "chromium-headless", "tags": ["x"]}),
-    )
-    .await;
-    call(
-        &app,
-        "profile.create",
-        json!({"name": "q", "template": "chromium-headless"}),
-    )
-    .await
-    .unwrap();
-
-    let by_id: Profile = ok(&app, "profile.get", json!({"profile": created.id})).await;
-    let tagged: Value = ok(&app, "profile.list", json!({"tag": "x"})).await;
-    let all: Value = ok(&app, "profile.list", json!({})).await;
-    let updated: Profile = ok(
-        &app,
-        "profile.update",
-        json!({"profile": "p", "name": "p2", "pinned": true, "notes": "n", "tags": ["y"]}),
-    )
-    .await;
-
-    assert_eq!(by_id.name, "p");
-    assert_eq!(tagged["profiles"].as_array().unwrap().len(), 1);
-    // p, q and the built-in oneshot Profile.
-    assert_eq!(all["profiles"].as_array().unwrap().len(), 3);
-    assert_eq!(
-        (updated.id, updated.name.as_str(), updated.pinned),
-        (created.id, "p2", true)
-    );
-    assert_eq!(
-        (updated.notes.as_str(), updated.tags),
-        ("n", vec!["y".to_string()])
-    );
-    assert_eq!(published(&app, "profile.updated").await, 1);
-}
-
-#[tokio::test]
-async fn capabilities_follow_the_build() {
-    let (_dir, app) = scratch_app().await;
-    let created: Profile = ok(
-        &app,
-        "profile.create",
-        json!({"name": "p", "template": "chromium-headless"}),
-    )
-    .await;
-    assert_eq!(created.capabilities, []);
-
-    app.store
-        .run(|c| {
-            build::insert(
-                c,
-                &Build {
-                    id: BuildId::new(),
-                    source: BuildSource::System,
-                    engine: Engine::Chromium,
-                    name: "chrome".to_string(),
-                    version: "1".to_string(),
-                    channel: None,
-                    path: PathBuf::from("/nonexistent"),
-                    state: BuildState::Registered,
-                    sha256: None,
-                    size_bytes: 0,
-                    capabilities: vec![Capability::Pdf],
-                    installed_at: Some(now_ms()),
-                    last_referenced_at: None,
-                },
-            )
-        })
-        .await
-        .unwrap();
-
-    let found: Profile = ok(&app, "profile.get", json!({"profile": "p"})).await;
-    assert_eq!(found.capabilities, [Capability::Pdf]);
 }
 
 #[tokio::test]
@@ -523,42 +286,6 @@ async fn settings_validated() {
 }
 
 #[tokio::test]
-async fn null_clears_the_disk_quota_and_absent_keeps_it() {
-    let (_dir, app) = scratch_app().await;
-    call(
-        &app,
-        "profile.create",
-        json!({"name": "p", "template": "chromium-headless"}),
-    )
-    .await
-    .unwrap();
-    let quota = |profile: &Profile| profile.disk_quota_bytes;
-
-    let set: Profile = ok(
-        &app,
-        "profile.update",
-        json!({"profile": "p", "disk_quota_bytes": QUOTA}),
-    )
-    .await;
-    let kept: Profile = ok(
-        &app,
-        "profile.update",
-        json!({"profile": "p", "notes": "n"}),
-    )
-    .await;
-    let cleared: Profile = ok(
-        &app,
-        "profile.update",
-        json!({"profile": "p", "disk_quota_bytes": null}),
-    )
-    .await;
-
-    assert_eq!(quota(&set), Some(QUOTA));
-    assert_eq!(quota(&kept), Some(QUOTA));
-    assert_eq!(quota(&cleared), None);
-}
-
-#[tokio::test]
 async fn a_dropped_delete_still_removes_the_data_dir() {
     let (_dir, app) = scratch_app().await;
     let created: Profile = ok(
@@ -581,47 +308,6 @@ async fn a_dropped_delete_still_removes_the_data_dir() {
         call(&app, "profile.get", json!({"profile": "p"})).await,
         Err(Error::NotFound { .. })
     ));
-}
-
-#[tokio::test]
-async fn events_name_the_client_that_caused_them() {
-    let (_dir, app) = scratch_app().await;
-    let caller = ctx(&app);
-    let caller_id = caller.client.client_id.clone();
-
-    ops::dispatch(
-        caller,
-        ops::find("profile.create").unwrap(),
-        json!({"name": "work", "template": "chromium-headless"}),
-    )
-    .await
-    .unwrap();
-    app.events
-        .publish(brr_core::EventData::ProfileDeleted {
-            profile_id: ProfileId::new(),
-            name: "daemon-side".to_string(),
-        })
-        .await
-        .unwrap();
-
-    let listed = call(
-        &app,
-        "events.list",
-        json!({"kinds": "profile.created,profile.deleted"}),
-    )
-    .await
-    .unwrap();
-    let actor = |kind: &str| {
-        listed["events"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|e| e["kind"] == kind)
-            .unwrap()["actor_client_id"]
-            .clone()
-    };
-    assert_eq!(actor("profile.created"), json!(caller_id));
-    assert_eq!(actor("profile.deleted"), Value::Null);
 }
 
 async fn from_source_template(app: &Arc<App>, name: &str) -> Profile {

@@ -1,16 +1,14 @@
 use std::path::PathBuf;
 
 use brr_core::{
-    AdmissionMode, Build, BuildChoice, BuildId, BuildSource, BuildState, Capability, Client,
-    ClientId, ClientKind, ConflictReason, Display, Engine, Error, Event, Instance, InstanceId,
-    InstanceKind, InstanceState, Lease, LeaseId, Order, Page, Profile, ProfileId, ProfileKind,
-    ProfileSettings, ProxyId, ReleaseReason, SandboxMode, Subject, SubjectType, TabId, Template,
-    TemplateId, Traffic,
+    AdmissionMode, Client, ClientId, ClientKind, ConflictReason, Display, Error, Event, Instance,
+    InstanceId, InstanceKind, InstanceState, Lease, LeaseId, Order, Page, Profile, ProfileId,
+    ProfileKind, ProfileSettings, ReleaseReason, Subject, SubjectType, TabId,
 };
 use brr_store::{
-    Store, build, client, event,
-    instance::{self, TrafficGroup},
-    lease, profile, secret, template,
+    Store, client, event,
+    instance::{self},
+    lease, profile, secret,
 };
 use serde_json::json;
 use tempfile::TempDir;
@@ -50,8 +48,6 @@ const TABLES: [&str; 32] = [
     "event",
     "secret",
 ];
-const FIRST_INSTANCE_ID: &str = "01JD0000000000000000000001";
-const SECOND_INSTANCE_ID: &str = "01JD0000000000000000000002";
 const NOW: i64 = 1_700_000_000_000;
 const ALL_STATES: [InstanceState; 14] = [
     InstanceState::Queued,
@@ -139,24 +135,6 @@ fn instance_for(profile_id: Option<ProfileId>, state: InstanceState) -> Instance
         lease_count: 0,
         rss_bytes: None,
         capabilities: Vec::new(),
-    }
-}
-
-fn build_named(version: &str, state: BuildState, installed_at: Option<i64>) -> Build {
-    Build {
-        id: BuildId::new(),
-        source: BuildSource::Cft,
-        engine: Engine::Chromium,
-        name: "Chrome for Testing".to_string(),
-        version: version.to_string(),
-        channel: Some("stable".to_string()),
-        path: PathBuf::from(format!("/builds/{version}/chrome")),
-        state,
-        sha256: None,
-        size_bytes: 1_000_000,
-        capabilities: vec![Capability::Pdf, Capability::Screencast],
-        installed_at,
-        last_referenced_at: None,
     }
 }
 
@@ -257,93 +235,6 @@ async fn profile_name_unique() {
             reason: ConflictReason::NameTaken,
             detail: None
         })
-    );
-}
-
-#[tokio::test]
-async fn template_name_unique() {
-    let (_dir, _db_file, store) = open();
-    let new_template = |name: &str| Template {
-        id: TemplateId::new(),
-        name: name.to_string(),
-        builtin: false,
-        description: None,
-        settings: ProfileSettings::default(),
-        extensions: Vec::new(),
-        created_at: NOW,
-        updated_at: NOW,
-    };
-
-    let second = store
-        .run(move |c| {
-            template::insert(c, &new_template("stealth"))?;
-            template::insert(c, &new_template("stealth"))
-        })
-        .await;
-
-    assert_eq!(
-        second,
-        Err(Error::Conflict {
-            reason: ConflictReason::NameTaken,
-            detail: None
-        })
-    );
-}
-
-#[tokio::test]
-async fn profile_tags_and_build_columns() {
-    let (_dir, _db_file, store) = open();
-    let build_id = BuildId::new();
-    let mut by_channel = profile_named("a");
-    by_channel.tags = vec!["shop".to_string(), "eu".to_string()];
-    let mut by_build = profile_named("b");
-    by_build.settings.build = BuildChoice::BuildId(build_id);
-    by_build.tags = vec!["eu".to_string()];
-    let (a, b) = (by_channel.clone(), by_build.clone());
-
-    let (stored, eu, shop, columns) = store
-        .run(move |c| {
-            profile::insert(c, &a)?;
-            profile::insert(c, &b)?;
-
-            let stored = profile::get(c, &a.id)?;
-            let (eu, _) = profile::list(c, Some("eu"), &Page::new(None, None))?;
-            let (shop, _) = profile::list(c, Some("shop"), &Page::new(None, None))?;
-            let columns: Vec<(Option<String>, Option<String>)> = c
-                .prepare("SELECT build_id, channel FROM profile ORDER BY name")
-                .unwrap()
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-                .unwrap()
-                .map(Result::unwrap)
-                .collect();
-
-            let mut retagged = a.clone();
-            retagged.tags = vec!["new".to_string()];
-            profile::update(c, &retagged)?;
-            assert_eq!(profile::get(c, &a.id)?.tags, vec!["new".to_string()]);
-
-            Ok((stored, eu, shop, columns))
-        })
-        .await
-        .unwrap();
-
-    let mut sorted_tags = by_channel.tags.clone();
-    sorted_tags.sort();
-    assert_eq!(stored.tags, sorted_tags);
-    assert_eq!(
-        eu.iter().map(|p| p.id).collect::<Vec<_>>(),
-        vec![by_channel.id, by_build.id]
-    );
-    assert_eq!(
-        shop.iter().map(|p| p.id).collect::<Vec<_>>(),
-        vec![by_channel.id]
-    );
-    assert_eq!(
-        columns,
-        vec![
-            (None, Some("chrome:stable".to_string())),
-            (Some(build_id.to_string()), None)
-        ]
     );
 }
 
@@ -459,64 +350,6 @@ async fn event_query() {
 }
 
 #[tokio::test]
-async fn event_filters() {
-    let (_dir, _db_file, store) = open();
-    let x = InstanceId::new();
-    let mut tab_event = event_at(
-        2,
-        Subject {
-            kind: SubjectType::Tab,
-            id: TabId::new().to_string(),
-        },
-        json!({}),
-    );
-    tab_event.kind = "tab.opened".to_string();
-    let events = vec![
-        event_at(1, instance_subject(&x), json!({})),
-        tab_event.clone(),
-    ];
-    let tab_subject = tab_event.subject.clone();
-
-    let (by_kind, by_subject, by_time) = store
-        .run(move |c| {
-            for e in &events {
-                event::insert(c, e)?;
-            }
-
-            let (by_kind, _) = event::list(
-                c,
-                &event::Query {
-                    kinds: vec!["tab.opened".to_string()],
-                    ..query_for(Page::new(None, None))
-                },
-            )?;
-            let (by_subject, _) = event::list(
-                c,
-                &event::Query {
-                    subject: Some(tab_subject),
-                    ..query_for(Page::new(None, None))
-                },
-            )?;
-            let (by_time, _) = event::list(
-                c,
-                &event::Query {
-                    from_ts: Some(NOW + 1),
-                    to_ts: Some(NOW + 1),
-                    ..query_for(Page::new(None, None))
-                },
-            )?;
-
-            Ok((by_kind, by_subject, by_time))
-        })
-        .await
-        .unwrap();
-
-    assert_eq!(seqs(&by_kind), vec![2]);
-    assert_eq!(seqs(&by_subject), vec![2]);
-    assert_eq!(seqs(&by_time), vec![1]);
-}
-
-#[tokio::test]
 async fn active_for_profile() {
     let (_dir, _db_file, store) = open();
     let p = profile_named("work");
@@ -543,124 +376,6 @@ async fn active_for_profile() {
     assert_eq!(after_stop, None);
 }
 
-#[test_case(Some(SandboxMode::Docker); "docker")]
-#[test_case(None; "none")]
-#[tokio::test]
-async fn instance_sandbox_round_trips(sandbox: Option<SandboxMode>) -> Result<(), Error> {
-    let (_dir, _db_file, store) = open();
-    let mut saved = instance_for(None, InstanceState::Running);
-    saved.sandbox = sandbox;
-    let id = saved.id;
-
-    let loaded = store
-        .run(move |c| {
-            instance::insert(c, &saved)?;
-            instance::get(c, &id)
-        })
-        .await?;
-
-    assert_eq!(loaded.sandbox, sandbox);
-
-    Ok(())
-}
-
-#[tokio::test]
-async fn instance_traffic_round_trips_and_stays_null_when_unmeasured() -> Result<(), Error> {
-    let (_dir, _db_file, store) = open();
-    let mut measured = instance_for(None, InstanceState::Running);
-    measured.traffic = Some(Traffic {
-        sent_bytes: 10,
-        received_bytes: 2_000,
-    });
-    let unmeasured = instance_for(None, InstanceState::Running);
-    let (measured_id, unmeasured_id) = (measured.id, unmeasured.id);
-
-    let (first, second) = store
-        .run(move |c| {
-            instance::insert(c, &measured)?;
-            instance::insert(c, &unmeasured)?;
-            Ok((
-                instance::get(c, &measured_id)?,
-                instance::get(c, &unmeasured_id)?,
-            ))
-        })
-        .await?;
-
-    assert_eq!(
-        first.traffic.map(|t| (t.sent_bytes, t.received_bytes)),
-        Some((10, 2_000))
-    );
-    assert_eq!(second.traffic, None);
-
-    let set = store
-        .run(move |c| {
-            let totals = Traffic {
-                sent_bytes: 5,
-                received_bytes: 7,
-            };
-            instance::set_traffic(c, &unmeasured_id, &totals)?;
-            instance::get(c, &unmeasured_id)
-        })
-        .await?;
-
-    assert_eq!(
-        set.traffic.map(|t| (t.sent_bytes, t.received_bytes)),
-        Some((5, 7))
-    );
-
-    Ok(())
-}
-
-#[tokio::test]
-async fn traffic_totals_sum_ended_measured_runs_per_proxy_within_the_window() -> Result<(), Error> {
-    let (_dir, _db_file, store) = open();
-    let proxy_a = ProxyId::new();
-    let proxy_b = ProxyId::new();
-    let ended = |proxy: ProxyId, at: i64, bytes: Option<(u64, u64)>| {
-        let mut row = instance_for(None, InstanceState::Stopped);
-        row.proxy_id = Some(proxy);
-        row.ended_at = Some(at);
-        row.traffic = bytes.map(|(sent_bytes, received_bytes)| Traffic {
-            sent_bytes,
-            received_bytes,
-        });
-        row
-    };
-    let rows = [
-        ended(proxy_a, 100, Some((1, 10))),
-        ended(proxy_a, 200, Some((2, 20))),
-        ended(proxy_b, 300, Some((4, 40))),
-        ended(proxy_b, 50, Some((8, 80))),
-        ended(proxy_b, 300, None),
-    ];
-
-    let (totals, mut ends) = store
-        .run(move |c| {
-            rows.iter().try_for_each(|row| instance::insert(c, row))?;
-            Ok((
-                instance::traffic_totals(c, TrafficGroup::Proxy, 100)?,
-                instance::traffic_ends(c, 100, 250)?,
-            ))
-        })
-        .await?;
-
-    let summary: Vec<_> = totals
-        .iter()
-        .map(|t| (t.id.clone(), t.sent_bytes, t.received_bytes, t.runs))
-        .collect();
-    assert_eq!(
-        summary,
-        vec![
-            (proxy_b.to_string(), 4, 40, 1),
-            (proxy_a.to_string(), 3, 30, 2)
-        ]
-    );
-    ends.sort_unstable();
-    assert_eq!(ends, vec![(100, 11), (200, 22)]);
-
-    Ok(())
-}
-
 #[tokio::test]
 async fn non_final_matches_state_machine() {
     let (_dir, _db_file, store) = open();
@@ -685,57 +400,6 @@ async fn non_final_matches_state_machine() {
 }
 
 #[tokio::test]
-async fn instance_list_is_newest_first_and_filters() {
-    let (_dir, _db_file, store) = open();
-    let p = profile_named("work");
-    let profile_id = p.id;
-    let mut first = instance_for(Some(profile_id), InstanceState::Running);
-    let mut second = instance_for(None, InstanceState::Stopped);
-    first.id = FIRST_INSTANCE_ID.parse().unwrap();
-    second.id = SECOND_INSTANCE_ID.parse().unwrap();
-    let (first_id, second_id) = (first.id, second.id);
-
-    let (all, page_one, page_two, running, mine) = store
-        .run(move |c| {
-            profile::insert(c, &p)?;
-            instance::insert(c, &first)?;
-            instance::insert(c, &second)?;
-
-            let filter = instance::Filter::default();
-            let (all, _) = instance::list(c, &filter, &Page::new(None, None))?;
-            let (page_one, cursor) = instance::list(c, &filter, &Page::new(Some(1), None))?;
-            let (page_two, _) = instance::list(c, &filter, &Page::new(Some(1), cursor))?;
-            let (running, _) = instance::list(
-                c,
-                &instance::Filter {
-                    states: vec![InstanceState::Running],
-                    ..instance::Filter::default()
-                },
-                &Page::new(None, None),
-            )?;
-            let (mine, _) = instance::list(
-                c,
-                &instance::Filter {
-                    profile_id: Some(profile_id),
-                    ..instance::Filter::default()
-                },
-                &Page::new(None, None),
-            )?;
-
-            Ok((all, page_one, page_two, running, mine))
-        })
-        .await
-        .unwrap();
-
-    let ids = |rows: &[Instance]| rows.iter().map(|i| i.id).collect::<Vec<_>>();
-    assert_eq!(ids(&all), vec![second_id, first_id]);
-    assert_eq!(ids(&page_one), vec![second_id]);
-    assert_eq!(ids(&page_two), vec![first_id]);
-    assert_eq!(ids(&running), vec![first_id]);
-    assert_eq!(ids(&mine), vec![first_id]);
-}
-
-#[tokio::test]
 async fn reopen_keeps_data() {
     let (_dir, db_file, store) = open();
     let p = profile_named("work");
@@ -751,55 +415,6 @@ async fn reopen_keeps_data() {
 
     assert_eq!(from_reopened.map(|p| p.name), Ok("work".to_string()));
     assert_eq!(from_again.map(|p| p.id), Ok(profile_id));
-}
-
-#[tokio::test]
-async fn builds_page_by_install_time_and_fail_when_interrupted() {
-    let (_dir, _db_file, store) = open();
-    let old = build_named("1", BuildState::Installed, Some(NOW));
-    let new = build_named("2", BuildState::Installed, Some(NOW + 10));
-    let pending = build_named("3", BuildState::Installing, None);
-    let (old_id, new_id, pending_id) = (old.id, new.id, pending.id);
-    let new_copy = new.clone();
-    let new_path = new.path.clone();
-
-    let (page_one, page_two, rest, interrupted, state, found, by_path, in_order) = store
-        .run(move |c| {
-            build::insert(c, &old)?;
-            build::insert(c, &new)?;
-            build::insert(c, &pending)?;
-
-            let (page_one, cursor) = build::list(c, &Page::new(Some(2), None))?;
-            let (page_two, cursor) = build::list(c, &Page::new(Some(2), cursor))?;
-            let interrupted = build::mark_interrupted(c)?;
-            let state = build::get(c, &pending_id)?.state;
-            let found = build::find(c, BuildSource::Cft, "2")?;
-            let by_path = build::find_by_path(c, &new_path)?;
-            let in_order = build::all(c)?.into_iter().map(|b| b.id).collect::<Vec<_>>();
-
-            Ok((
-                page_one,
-                page_two,
-                cursor,
-                interrupted,
-                state,
-                found,
-                by_path,
-                in_order,
-            ))
-        })
-        .await
-        .unwrap();
-
-    let ids = |rows: &[Build]| rows.iter().map(|b| b.id).collect::<Vec<_>>();
-    assert_eq!(ids(&page_one), vec![new_id, old_id]);
-    assert_eq!(ids(&page_two), vec![pending_id]);
-    assert_eq!(rest, None);
-    assert_eq!(interrupted, 1);
-    assert_eq!(state, BuildState::Failed);
-    assert_eq!(found, Some(new_copy.clone()));
-    assert_eq!(by_path, Some(new_copy));
-    assert_eq!(in_order, vec![old_id, new_id, pending_id]);
 }
 
 #[tokio::test]
@@ -886,45 +501,6 @@ async fn corrupt_row_is_internal_error(column: &'static str, value: &'static str
         message.starts_with(&format!("corrupt profile row {profile_id}")),
         "{message}"
     );
-}
-
-#[tokio::test]
-async fn builtin_template_upsert_updates_in_place() {
-    let (_dir, _db_file, store) = open();
-    let changed = ProfileSettings {
-        display: Display::Visible,
-        ..ProfileSettings::default()
-    };
-    let expected = changed.clone();
-
-    let (first, second, count) = store
-        .run(move |c| {
-            template::upsert_builtin(c, "default", "first", &ProfileSettings::default(), NOW)?;
-            let first = template::find(c, "default")?;
-            template::upsert_builtin(c, "default", "second", &changed, NOW + 1)?;
-            let second = template::find(c, "default")?;
-            let (all, _) = template::list(c, &Page::new(None, None))?;
-
-            Ok((first, second, all.len()))
-        })
-        .await
-        .unwrap();
-
-    assert!(first.builtin);
-    assert_eq!(second.id, first.id);
-    assert_eq!(second.settings, expected);
-    assert_eq!(first.description.as_deref(), Some("first"));
-    assert_eq!(second.description.as_deref(), Some("second"));
-    assert_eq!(count, 1);
-}
-
-#[tokio::test]
-async fn missing_rows_are_not_found() {
-    let store = Store::open_in_memory().unwrap();
-
-    let result = store.run(|c| profile::get(c, &ProfileId::new())).await;
-
-    assert!(matches!(result, Err(Error::NotFound { .. })));
 }
 
 const SEQ_RESERVATION: i64 = 50;

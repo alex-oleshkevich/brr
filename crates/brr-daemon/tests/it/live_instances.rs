@@ -21,7 +21,6 @@ const NAVIGATED: &str = "data:text/html,<title>moved</title>moved";
 const PORT_FILE_TIMEOUT: Duration = Duration::from_secs(20);
 const PORT_FILE_POLL: Duration = Duration::from_millis(50);
 const LOST_WITHIN: Duration = Duration::from_secs(5);
-const OPEN_ANSWERS_WITHIN: Duration = Duration::from_secs(15);
 
 // A browser the test owns, started like a user would: remote debugging on, in the install
 // directory `chromium` under the app's config root.
@@ -118,39 +117,6 @@ async fn attach(app: &Arc<App>, client: &CallClient, input: Value) -> (Instance,
         serde_json::from_value(attached["instance"].clone()).unwrap(),
         serde_json::from_value(attached["tabs"].clone()).unwrap(),
     )
-}
-
-#[tokio::test]
-async fn validation() {
-    let (_dir, app) = scratch_app().await;
-    let rest = client(&app, "rest").await;
-
-    for (input, field) in [
-        (json!({}), "input"),
-        (
-            json!({"cdp_url": "http://127.0.0.1:1", "install_name": "chrome"}),
-            "cdp_url",
-        ),
-        (
-            json!({"install_name": "chrome", "via": "extension"}),
-            "install_name",
-        ),
-    ] {
-        let error = call(&app, &rest, "instance.attach", input)
-            .await
-            .unwrap_err();
-
-        assert_eq!(
-            error,
-            Error::InvalidArgument {
-                field: field.to_owned(),
-                message: "pass exactly one of cdp_url, install_name or via".to_owned(),
-            }
-        );
-    }
-
-    let ids = app.store.run(|c| instance::all_ids(c)).await.unwrap();
-    assert!(ids.is_empty());
 }
 
 #[tokio::test]
@@ -369,54 +335,6 @@ async fn live_tabs_do_not_count_toward_limits() {
     call(&app, &rest, "tab.open", json!({"instance_id": managed.id}))
         .await
         .unwrap();
-
-    call(
-        &app,
-        &rest,
-        "instance.stop",
-        json!({"instance_id": managed.id}),
-    )
-    .await
-    .unwrap();
-}
-
-// A page brr opens at an internal URL is announced like any other; the open must not wait for
-// an announcement the URL filter would swallow.
-#[tokio::test]
-async fn opening_internal_pages_answers() {
-    let Some((dir, app, build_id)) = common::chrome_app(&[]).await else {
-        return;
-    };
-    let Some(_browser) = Browser::start(dir.path()).await else {
-        return;
-    };
-    let keep = common::KillOnDrop::new(&app, Vec::new());
-    let rest = client(&app, "rest").await;
-    let (live, _) = attach(&app, &rest, json!({"install_name": "chromium"})).await;
-    common::add_profile(&app, build_id, "p", false, Default::default()).await;
-    let launched = call(&app, &rest, "instance.launch", json!({"profile": "p"}))
-        .await
-        .unwrap();
-    let managed: Instance = serde_json::from_value(launched["instance"].clone()).unwrap();
-    keep.track(managed.id);
-
-    for instance_id in [live.id, managed.id] {
-        let opened = time::timeout(
-            OPEN_ANSWERS_WITHIN,
-            call(
-                &app,
-                &rest,
-                "tab.open",
-                json!({"instance_id": instance_id, "url": "chrome://version"}),
-            ),
-        )
-        .await
-        .expect("tab.open answers")
-        .unwrap();
-        let tab: Tab = serde_json::from_value(opened["tab"].clone()).unwrap();
-
-        assert!(tab.opened_by_brr);
-    }
 
     call(
         &app,

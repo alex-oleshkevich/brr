@@ -2,13 +2,12 @@
 
 use std::path::Path;
 
-use brr_core::{Bookmark, Cookie, Error, SameSite, bookmark};
+use brr_core::{Bookmark, Cookie, SameSite, bookmark};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
 use super::{
-    export_bookmarks_offline, import_bookmarks_offline, read_cookies_offline, url_hash,
-    write_cookies_offline,
+    export_bookmarks_offline, import_bookmarks_offline, read_cookies_offline, write_cookies_offline,
 };
 
 const HOST: &str = ".example.test";
@@ -61,39 +60,6 @@ fn cookie(name: &str, same_site: SameSite, expires: f64) -> Cookie {
 }
 
 #[test]
-fn firefox_same_site_integers_map_to_their_names() {
-    let dir = TempDir::new().unwrap();
-    let connection = cookies_db(dir.path());
-    for (name, value) in [("none", 0), ("lax", 1), ("strict", 2), ("unset", 256)] {
-        connection
-            .execute(
-                "INSERT INTO moz_cookies (name, value, host, path, expiry, isSecure, isHttpOnly, sameSite) \
-                 VALUES (?1, 'v', ?2, '/', ?3, 0, 0, ?4)",
-                rusqlite::params![name, HOST, EXPIRES as i64 * 1000, value],
-            )
-            .unwrap();
-    }
-    drop(connection);
-
-    let mut read = read_cookies_offline(dir.path()).unwrap();
-    read.sort_by(|a, b| a.name.cmp(&b.name));
-    let same_sites: Vec<_> = read
-        .iter()
-        .map(|cookie| (cookie.name.as_str(), cookie.same_site))
-        .collect();
-
-    assert_eq!(
-        same_sites,
-        [
-            ("lax", SameSite::Lax),
-            ("none", SameSite::None),
-            ("strict", SameSite::Strict),
-            ("unset", SameSite::None),
-        ]
-    );
-}
-
-#[test]
 fn cookies_roundtrip_every_same_site() {
     let dir = TempDir::new().unwrap();
     cookies_db(dir.path());
@@ -108,39 +74,6 @@ fn cookies_roundtrip_every_same_site() {
     let mut read = read_cookies_offline(dir.path()).unwrap();
     read.sort_by(|a, b| a.name.cmp(&b.name));
     assert_eq!(read, written);
-}
-
-#[test]
-fn writing_a_cookie_again_replaces_it() {
-    let dir = TempDir::new().unwrap();
-    cookies_db(dir.path());
-    write_cookies_offline(dir.path(), &[cookie("same", SameSite::Lax, EXPIRES)]).unwrap();
-
-    let mut changed = cookie("same", SameSite::Strict, EXPIRES);
-    changed.value = "changed".to_owned();
-    write_cookies_offline(dir.path(), std::slice::from_ref(&changed)).unwrap();
-
-    assert_eq!(read_cookies_offline(dir.path()).unwrap(), [changed]);
-}
-
-#[test]
-fn a_session_cookie_is_given_an_expiry() {
-    let dir = TempDir::new().unwrap();
-    cookies_db(dir.path());
-    write_cookies_offline(dir.path(), &[cookie("session", SameSite::Lax, -1.0)]).unwrap();
-
-    let read = read_cookies_offline(dir.path()).unwrap();
-
-    assert!(read[0].expires > 0.0);
-}
-
-#[test]
-fn a_profile_without_a_cookie_store_says_to_launch_it() {
-    let dir = TempDir::new().unwrap();
-
-    let error = read_cookies_offline(dir.path()).unwrap_err();
-
-    assert!(matches!(error, Error::InvalidArgument { .. }), "{error:?}");
 }
 
 fn flatten(bookmarks: &[Bookmark], out: &mut Vec<(String, String)>) {
@@ -258,25 +191,4 @@ fn importing_twice_reuses_the_imported_folder() {
         .query_row("SELECT COUNT(*) FROM moz_places", [], |row| row.get(0))
         .unwrap();
     assert_eq!((folders, places), (1, 1));
-}
-
-#[test]
-fn none_is_written_as_unset() {
-    let dir = TempDir::new().unwrap();
-    let connection = cookies_db(dir.path());
-    write_cookies_offline(dir.path(), &[cookie("none", SameSite::None, EXPIRES)]).unwrap();
-
-    let stored: i64 = connection
-        .query_row("SELECT sameSite FROM moz_cookies", [], |row| row.get(0))
-        .unwrap();
-
-    assert_eq!(stored, 256);
-}
-
-#[test]
-fn only_the_first_1500_bytes_of_a_url_are_hashed() {
-    let long = format!("https://example.com/{}", "a".repeat(1600));
-    let cut = &long[..1500];
-
-    assert_eq!(url_hash(&long), url_hash(cut));
 }

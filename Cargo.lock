@@ -733,7 +733,6 @@ dependencies = [
 name = "brr-cdp"
 version = "0.2.0"
 dependencies = [
- "axum",
  "brr-core",
  "brr-proto",
  "futures",
@@ -741,7 +740,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "test-case",
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",

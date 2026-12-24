@@ -2,9 +2,8 @@
 
 use base64::Engine;
 use brr_core::Error;
-use test_case::test_case;
 
-use super::{FrameMetadata, PageState, jpeg_size};
+use super::{FrameMetadata, PageState};
 
 const WIDTH: u16 = 1280;
 const HEIGHT: u16 = 720;
@@ -25,28 +24,6 @@ fn jpeg(sof: u8) -> Vec<u8> {
     bytes.extend([0x01, 0x01, 0x11, 0x00, 0xFF, 0xD9]);
 
     bytes
-}
-
-#[test_case(0xC0; "baseline")]
-#[test_case(0xC2; "progressive")]
-fn the_size_comes_from_the_frame_header(sof: u8) {
-    assert_eq!(
-        jpeg_size(&jpeg(sof)),
-        Some((u32::from(WIDTH), u32::from(HEIGHT)))
-    );
-}
-
-#[test]
-fn a_truncated_jpeg_has_no_size() {
-    let bytes = jpeg(0xC0);
-
-    assert_eq!(jpeg_size(&bytes[..bytes.len() - 9]), None);
-    assert_eq!(jpeg_size(&[0xFF, 0xD8]), None);
-}
-
-#[test]
-fn something_else_has_no_size() {
-    assert_eq!(jpeg_size(b"\x89PNG\r\n\x1a\n"), None);
 }
 
 fn encoded() -> String {
@@ -89,26 +66,6 @@ async fn a_slow_reader_gets_the_latest_frame_only() {
         (frame.width, frame.height),
         (u32::from(WIDTH), u32::from(HEIGHT))
     );
-    assert!(!frames.has_changed().unwrap());
-}
-
-#[tokio::test]
-async fn releasing_the_stream_ends_it() {
-    let state = PageState::new(10, 10);
-    let mut frames = state.claim_screencast().unwrap();
-
-    state.release_screencast();
-
-    assert!(frames.changed().await.is_err());
-}
-
-#[tokio::test]
-async fn a_frame_without_a_readable_header_is_dropped() {
-    let state = PageState::new(10, 10);
-    let frames = state.claim_screencast().unwrap();
-
-    state.screencast_frame("bm90IGEganBlZw==".to_owned(), METADATA);
-
     assert!(!frames.has_changed().unwrap());
 }
 

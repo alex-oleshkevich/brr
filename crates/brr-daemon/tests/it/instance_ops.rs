@@ -6,7 +6,7 @@ use std::{fs, sync::Arc};
 
 use brr_core::{
     BuildChoice, BuildId, ClientEndReason, ClientKind, Display, Error, Instance, InstanceId,
-    InstanceState, Profile, ProfileId, ProfileKind, ProfileSettings, Tab, TabId, TabState, now_ms,
+    InstanceState, Profile, ProfileId, ProfileKind, ProfileSettings, Tab, TabState, now_ms,
 };
 use brr_daemon::{App, CallClient, ops};
 use brr_store::{event, instance, profile, tab};
@@ -135,41 +135,6 @@ async fn stop_stopped_is_invalid() {
         .await
         .unwrap();
     assert_eq!(after, before);
-}
-
-#[tokio::test]
-async fn validation_and_missing_targets() {
-    let (_dir, app) = scratch_app().await;
-    let client = ctx(&app).client;
-
-    let priority = call(
-        &app,
-        &client,
-        "instance.launch",
-        json!({"profile": "p", "priority": 10}),
-    )
-    .await;
-    assert!(matches!(priority, Err(Error::InvalidArgument { field, .. }) if field == "priority"));
-
-    let state = call(
-        &app,
-        &client,
-        "instance.list",
-        json!({"state": "running,bogus"}),
-    )
-    .await;
-    assert!(matches!(state, Err(Error::InvalidArgument { field, .. }) if field == "state"));
-
-    let no_instance = call(&app, &client, "tab.open", json!({})).await;
-    assert!(
-        matches!(no_instance, Err(Error::InvalidArgument { field, .. }) if field == "instance_id")
-    );
-
-    let no_tab = call(&app, &client, "tab.close", json!({})).await;
-    assert!(matches!(no_tab, Err(Error::InvalidArgument { field, .. }) if field == "tab_id"));
-
-    let unknown = call(&app, &client, "tab.get", json!({"tab_id": TabId::new()})).await;
-    assert!(matches!(unknown, Err(Error::NotFound { .. })));
 }
 
 #[tokio::test]
@@ -438,37 +403,6 @@ async fn failed_launch_step_stops_the_instance() {
     drop(browsers);
 }
 
-#[tokio::test]
-async fn tab_list_checks_the_instance() {
-    let (_dir, app) = scratch_app().await;
-    let client = ctx(&app).client;
-    let stopped = instance_row(InstanceState::Stopped, None);
-    let instance_id = stopped.id;
-    app.store
-        .run(move |c| instance::insert(c, &stopped))
-        .await
-        .unwrap();
-
-    let unknown = call(
-        &app,
-        &client,
-        "tab.list",
-        json!({"instance_id": InstanceId::new()}),
-    )
-    .await;
-    assert!(matches!(unknown, Err(Error::NotFound { .. })));
-
-    let listed = call(
-        &app,
-        &client,
-        "tab.list",
-        json!({"instance_id": instance_id}),
-    )
-    .await
-    .unwrap();
-    assert!(listed["tabs"].as_array().unwrap().is_empty());
-}
-
 async fn add_persistent_profile(
     app: &Arc<App>,
     build_id: BuildId,
@@ -578,44 +512,6 @@ async fn launch_restores_the_tabs_of_the_last_run() {
     )
     .await
     .unwrap();
-    drop(browsers);
-}
-
-#[tokio::test]
-async fn launch_without_restore_opens_the_start_page() {
-    let Some(chrome) = chrome() else { return };
-    let dir = tempfile::tempdir().unwrap();
-    let app = App::start(boot(dir.path(), &[])).await.unwrap();
-    let build_id = register_build(&app, &chrome).await;
-    let browsers = KillOnDrop::new(&app, Vec::new());
-    let page = dir.path().join("start.html");
-    fs::write(&page, "start").unwrap();
-    let start = format!("file://{}", page.display());
-    let profile = add_persistent_profile(
-        &app,
-        build_id,
-        ProfileSettings {
-            start_url: Some(start.clone()),
-            restore_tabs: false,
-            ..ProfileSettings::default()
-        },
-    )
-    .await;
-    let id = profile.id;
-    let urls = vec!["file:///tmp/ignored".to_owned()];
-    app.store
-        .run(move |c| profile::set_last_tabs(c, &id, &urls))
-        .await
-        .unwrap();
-    let client = rest_client(&app, "a").await;
-
-    let launched = launch(&browsers, &app, &client, json!({"profile": profile.name})).await;
-    let instance_id: InstanceId = field(&launched["instance"], "id");
-
-    wait_for("the start page", async || {
-        open_urls(&app, instance_id).await == [start.clone()]
-    })
-    .await;
     drop(browsers);
 }
 

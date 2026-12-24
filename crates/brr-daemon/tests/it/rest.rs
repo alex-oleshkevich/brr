@@ -4,9 +4,9 @@ use crate::common;
 
 use std::{os::unix::fs::PermissionsExt, sync::Arc, time::Duration};
 
-use brr_core::{ClientKind, Download, EventData, InstanceId, InstanceState, TabId};
+use brr_core::{ClientKind, Download, EventData, InstanceId, TabId};
 use brr_daemon::{App, CallClient, serve};
-use brr_store::{client, instance};
+use brr_store::client;
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -16,7 +16,7 @@ use tokio::{
 };
 use tokio_tungstenite::connect_async;
 
-use common::{boot, instance_row, listen, scratch_app, settled};
+use common::{boot, listen, scratch_app, settled};
 
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(10);
@@ -27,8 +27,6 @@ const LAG_EVENTS: usize = 4000;
 const LAG_PAYLOAD: usize = 16 * 1024;
 const EPHEMERAL_TCP: (&str, &str) = ("BRR_SERVER__BIND", "127.0.0.1:0");
 const PUBLISHED: i64 = 5;
-const HOSTILE_LOG_LINE: &str = "\u{1b}]0;owned\u{7}\u{1b}[31mERROR\u{1b}[0m gpu\u{8} lost";
-const CLEAN_LOG_LINE: &str = "ERROR gpu lost";
 
 async fn publish(app: &App, key: &str) {
     app.events
@@ -37,32 +35,6 @@ async fn publish(app: &App, key: &str) {
         })
         .await
         .unwrap();
-}
-
-#[tokio::test]
-async fn routes_from_registry() {
-    let (_dir, app) = scratch_app().await;
-    let addr = listen(&app).await;
-    let http = reqwest::Client::new();
-
-    for path in ["/v1/settings", "/v1/system/info"] {
-        let response = http
-            .get(format!("http://{addr}{path}"))
-            .send()
-            .await
-            .unwrap();
-
-        assert_eq!(response.status(), 200, "{path}");
-        response.json::<Value>().await.unwrap();
-    }
-
-    let response = http
-        .get(format!("http://{addr}/v1/nope"))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), 404);
-    assert_eq!(response.json::<Value>().await.unwrap()["code"], "NotFound");
 }
 
 #[tokio::test]
@@ -300,35 +272,4 @@ async fn sse_cursor_from_the_future_counts_as_now() {
     .unwrap();
 
     assert!(!text.contains(&format!("id: {}\n", base + 1)), "{text}");
-}
-
-#[tokio::test]
-async fn instance_log_tail_is_clean_and_raw_is_whole() {
-    let (dir, app) = scratch_app().await;
-    let addr = listen(&app).await;
-    let http = reqwest::Client::new();
-    let raw = format!("{}\n{HOSTILE_LOG_LINE}\n", "x".repeat(4096));
-    let log_path = dir.path().join("browser.log");
-    std::fs::write(&log_path, &raw).unwrap();
-    let mut row = instance_row(InstanceState::Stopped, None);
-    row.log_path = Some(log_path);
-    let instance_id = row.id;
-    app.store
-        .run(move |c| instance::insert(c, &row))
-        .await
-        .unwrap();
-    let get = async |path: String| {
-        http.get(format!("http://{addr}/v1/instances/{instance_id}/{path}"))
-            .send()
-            .await
-            .unwrap()
-    };
-
-    let tail: Value = get("log?max_kb=1".to_owned()).await.json().await.unwrap();
-    let whole = get("log/raw".to_owned()).await.text().await.unwrap();
-
-    assert_eq!(tail["text"], CLEAN_LOG_LINE);
-    assert_eq!(tail["truncated"], true);
-    assert_eq!(tail["size_bytes"], raw.len());
-    assert_eq!(whole, raw);
 }

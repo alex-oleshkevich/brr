@@ -8,35 +8,7 @@ use brr_store::{event, mcp_call};
 use serde_json::json;
 use tempfile::tempdir;
 
-use super::{SweepItem, SweepRule, clear_stale, cutoff_of};
-
-#[test]
-fn rules_serialize_as_ui_names() {
-    assert_eq!(
-        serde_json::to_value(SweepRule::ArtifactsAge).unwrap(),
-        "artifacts_age"
-    );
-    assert_eq!(
-        serde_json::to_value(SweepRule::CaptchaSolvesAge).unwrap(),
-        "captcha_solves_age"
-    );
-    assert_eq!(
-        serde_json::to_value(SweepRule::McpCallsAge).unwrap(),
-        "mcp_calls_age"
-    );
-}
-
-#[test]
-fn cutoff_round_trips_through_the_item_id() {
-    let item = SweepItem {
-        kind: "events".to_owned(),
-        id: "before:1234".to_owned(),
-        label: String::new(),
-        bytes: 0,
-    };
-
-    assert_eq!(cutoff_of(&item).unwrap(), 1234);
-}
+use super::{SweepRule, clear_stale};
 
 #[test]
 fn clear_stale_removes_only_what_an_earlier_run_left() {

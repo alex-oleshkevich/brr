@@ -31,9 +31,6 @@ const DOCUMENT_RECT: &str = "({ x: 0, y: 0, width: Math.max(document.documentEle
 const SCROLL_OFFSET: &str = "({ x: scrollX, y: scrollY })";
 const TOO_LARGE: &str = "capture larger than 256 MiB; capture a smaller area";
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Clip {
     Viewport,

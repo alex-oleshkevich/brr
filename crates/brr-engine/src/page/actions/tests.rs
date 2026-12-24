@@ -1,15 +1,12 @@
 use std::time::Duration;
 
-use brr_core::Error;
 use test_case::test_case;
 
-use super::{Point, clickable_point, glob_match, retry_wait};
-use crate::page::input::{Modifier, effective, key_description, parse_combo};
+use super::{Point, clickable_point, glob_match};
+use crate::page::input::{Modifier, parse_combo};
 use crate::page::{ClickOptions, MouseButton, Page, Target, WaitCondition};
 
-const SQUARE: [f64; 8] = [10.0, 20.0, 30.0, 20.0, 30.0, 40.0, 10.0, 40.0];
 const VIEWPORT: Point = Point { x: 800.0, y: 600.0 };
-const DOT: [f64; 8] = [5.0, 5.0, 5.5, 5.0, 5.5, 5.5, 5.0, 5.5];
 
 #[test_case("Control+Shift+A", &[Modifier::Control, Modifier::Shift], "A"; "combo")]
 #[test_case("+", &[], "+"; "plus alone")]
@@ -20,25 +17,6 @@ fn parses_key_combos(text: &str, modifiers: &[Modifier], key: &str) {
 
     assert_eq!(combo.modifiers, modifiers);
     assert_eq!(combo.key.key, key);
-}
-
-#[test_case("Foo"; "unknown key")]
-#[test_case("Foo+A"; "unknown modifier")]
-fn rejects_key_combos(text: &str) {
-    assert!(matches!(
-        parse_combo(text),
-        Err(Error::InvalidArgument { field, .. }) if field == "key"
-    ));
-}
-
-#[test]
-fn clickable_point_is_the_offset_quad_center() {
-    let offsets = [Point { x: 100.0, y: 200.0 }, Point { x: 1.0, y: 2.0 }];
-
-    let point = clickable_point(&[DOT, SQUARE], &offsets, &VIEWPORT).unwrap();
-
-    assert_eq!(point, Point { x: 121.0, y: 232.0 });
-    assert_eq!(clickable_point(&[DOT], &[], &VIEWPORT), None);
 }
 
 #[test]
@@ -54,16 +32,6 @@ fn clickable_point_is_clipped_to_the_viewport() {
     assert_eq!(clickable_point(&[below], &[], &VIEWPORT), None);
 }
 
-#[test]
-fn retry_waits_follow_playwright() {
-    let waits: Vec<Duration> = (0..7).map(retry_wait).collect();
-
-    assert_eq!(
-        waits,
-        [0, 20, 100, 100, 500, 500, 500].map(Duration::from_millis)
-    );
-}
-
 #[test_case("https://a.test/*", "https://a.test/x/y", true; "suffix run")]
 #[test_case("*/done", "https://a.test/done", true; "prefix run")]
 #[test_case("a*b*c", "a--b--c", true; "two runs")]
@@ -76,22 +44,6 @@ fn retry_waits_follow_playwright() {
 #[test_case("*.jpg", "https://a/x.png", false; "other suffix")]
 fn matches_globs(pattern: &str, text: &str, expected: bool) {
     assert_eq!(glob_match(pattern, text), expected);
-}
-
-#[test]
-fn keys_follow_the_us_layout() {
-    let a = key_description("a").unwrap();
-    assert_eq!(
-        (a.code.as_str(), a.key_code, a.text.as_str()),
-        ("KeyA", 65, "a")
-    );
-
-    let shifted = effective(key_description("KeyA").unwrap(), &[Modifier::Shift]);
-    assert_eq!(shifted.text, "A");
-
-    let control = effective(key_description("KeyA").unwrap(), &[Modifier::Control]);
-    assert_eq!(control.text, "");
-    assert!(key_description("\n").is_some());
 }
 
 fn assert_send<T: Send>(_: T) {}

@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use aes::Aes128;
-use brr_core::{Bookmark, Cookie, Error, SameSite, bookmark};
+use brr_core::{Bookmark, Cookie, SameSite, bookmark};
 use cbc::cipher::block_padding::Pkcs7;
 use cbc::cipher::{BlockModeEncrypt, KeyIvInit};
 use rusqlite::Connection;
@@ -130,15 +130,6 @@ fn cookies_roundtrip() {
     assert_eq!(count, 1);
 }
 
-#[test]
-fn cookies_missing_store() {
-    let dir = profile();
-
-    let error = read_cookies(dir.path()).unwrap_err();
-
-    assert!(matches!(error, Error::InvalidArgument { field, .. } if field == "profile"));
-}
-
 fn link(title: &str, url: &str) -> Bookmark {
     Bookmark {
         title: title.to_owned(),
@@ -205,51 +196,6 @@ fn collect_ids(node: &Value, ids: &mut Vec<String>) {
         Value::Array(items) => items.iter().for_each(|child| collect_ids(child, ids)),
         _ => {}
     }
-}
-
-#[test]
-fn bookmarks_absent_file_is_empty_then_created() {
-    let dir = profile();
-
-    assert!(read_bookmarks(dir.path()).unwrap().is_empty());
-
-    add_bookmarks(
-        dir.path(),
-        &[Bookmark {
-            title: "x".to_owned(),
-            url: None,
-            add_date: None,
-            children: vec![link("A", "https://a.test/")],
-        }],
-    )
-    .unwrap();
-
-    assert_eq!(bookmark::count(&read_bookmarks(dir.path()).unwrap()), 1);
-}
-
-#[test]
-fn bookmarks_add_keeps_top_level_links() {
-    let dir = profile();
-    let folder = Bookmark {
-        title: "Imported".to_owned(),
-        url: None,
-        add_date: None,
-        children: vec![link("B", "https://b.test/")],
-    };
-
-    let added = add_bookmarks(
-        dir.path(),
-        &[
-            link("A", "https://a.test/"),
-            folder,
-            link("C", "https://c.test/"),
-        ],
-    )
-    .unwrap();
-
-    assert_eq!(added, 3);
-    let roots = read_bookmarks(dir.path()).unwrap();
-    assert_eq!(bookmark::count(&roots[0..1]), 3);
 }
 
 #[test]

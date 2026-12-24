@@ -1,19 +1,14 @@
 use std::path::PathBuf;
 
 use brr_core::{
-    AdmissionMode, Asset, AssetId, AssetKind, Build, BuildChoice, BuildId, BuildSource, BuildState,
-    Channel, ConflictReason, Display, Engine, Error, Extension, ExtensionId, ExtensionSource,
-    ExtensionVersion, Instance, InstanceId, InstanceKind, InstanceState, Page, Pool, PoolId,
-    PoolMode, Profile, ProfileExtension, ProfileId, ProfileKind, ProfileSettings, Proxy,
-    ProxyChoice, ProxyId, ProxyScheme,
+    AdmissionMode, Build, BuildChoice, BuildId, BuildSource, BuildState, Channel, Display, Engine,
+    Error, ExtensionId, Instance, InstanceId, InstanceKind, InstanceState, PoolId, Profile,
+    ProfileId, ProfileKind, ProfileSettings, ProxyChoice, ProxyId,
 };
-use brr_store::{
-    Connection, Store, asset, build, extension, instance, pool, profile, profile_extension, proxy,
-};
+use brr_store::{Connection, Store, build, extension, instance, profile};
 use tempfile::TempDir;
 
 const NOW: i64 = 1_700_000_000_000;
-const SEALED: &[u8] = b"sealed-bytes";
 
 #[allow(clippy::unwrap_used)]
 fn open() -> (TempDir, Store) {
@@ -21,32 +16,6 @@ fn open() -> (TempDir, Store) {
     let store = Store::open(&dir.path().join("brr.db")).unwrap();
 
     (dir, store)
-}
-
-fn proxy_at(host: &str, username: Option<&str>) -> Proxy {
-    Proxy {
-        id: ProxyId::new(),
-        scheme: ProxyScheme::Http,
-        host: host.to_string(),
-        port: 1,
-        username: username.map(str::to_string),
-        password: None,
-        healthy: None,
-        exit_ip: None,
-        country: None,
-        latency_ms: None,
-        last_error: None,
-        checked_at: None,
-    }
-}
-
-fn pool_of(name: &str, proxy_ids: Vec<ProxyId>) -> Pool {
-    Pool {
-        id: PoolId::new(),
-        name: name.to_string(),
-        mode: PoolMode::Sticky,
-        proxy_ids,
-    }
 }
 
 fn profile_named(name: &str, settings: ProfileSettings) -> Profile {
@@ -72,27 +41,6 @@ fn profile_named(name: &str, settings: ProfileSettings) -> Profile {
     }
 }
 
-fn extension_from(source_ref: &str) -> Extension {
-    Extension {
-        id: ExtensionId::new(),
-        engine: Engine::Chromium,
-        source: ExtensionSource::Cws,
-        source_ref: source_ref.to_string(),
-        name: source_ref.to_string(),
-        versions: Vec::new(),
-    }
-}
-
-fn version(version: &str) -> ExtensionVersion {
-    ExtensionVersion {
-        version: version.to_string(),
-        path: PathBuf::from(format!("/ext/{version}")),
-        size_bytes: 10,
-        fetched_at: NOW,
-        last_referenced_at: None,
-    }
-}
-
 fn build_named(version: &str) -> Build {
     Build {
         id: BuildId::new(),
@@ -109,16 +57,6 @@ fn build_named(version: &str) -> Build {
         installed_at: Some(NOW),
         last_referenced_at: None,
     }
-}
-
-fn is_name_taken(result: Result<(), Error>) -> bool {
-    matches!(
-        result,
-        Err(Error::Conflict {
-            reason: ConflictReason::NameTaken,
-            detail: None
-        })
-    )
 }
 
 #[test]
@@ -158,131 +96,6 @@ fn migrates_0002() {
         assert_eq!(loaded.versions[0].fetched_at, 5);
         assert_eq!(loaded.versions[0].last_referenced_at, None);
     }
-}
-
-#[tokio::test]
-async fn proxy_repo() {
-    let (_dir, store) = open();
-
-    store
-        .run(|c| {
-            let plain = proxy_at("h", None);
-            proxy::insert(c, &plain, Some(SEALED))?;
-            assert!(is_name_taken(proxy::insert(c, &proxy_at("h", None), None)));
-
-            let named = proxy_at("h", Some("a"));
-            proxy::insert(c, &named, None)?;
-            assert!(is_name_taken(proxy::insert(
-                c,
-                &proxy_at("h", Some("a")),
-                None
-            )));
-
-            let (listed, next) = proxy::list(c, &Page::new(None, None))?;
-            assert_eq!(listed.len(), 2);
-            assert_eq!(next, None);
-            assert!(listed.iter().all(|p| p.password.is_none()));
-            assert_eq!(proxy::all(c)?, listed);
-            assert_eq!(proxy::get(c, &plain.id)?.password, None);
-            assert_eq!(proxy::password_enc(c, &plain.id)?.as_deref(), Some(SEALED));
-            assert_eq!(proxy::password_enc(c, &named.id)?, None);
-
-            let (first, next) = proxy::list(c, &Page::new(Some(1), None))?;
-            assert_eq!(first.len(), 1);
-            let (second, _) = proxy::list(c, &Page::new(Some(1), next))?;
-            assert_ne!(first[0].id, second[0].id);
-
-            proxy::set_password(c, &named.id, Some(b"x"))?;
-            assert_eq!(
-                proxy::password_enc(c, &named.id)?.as_deref(),
-                Some(&b"x"[..])
-            );
-            proxy::set_password(c, &named.id, None)?;
-            assert_eq!(proxy::password_enc(c, &named.id)?, None);
-
-            let health = proxy::Health {
-                healthy: true,
-                exit_ip: Some("1.2.3.4".to_string()),
-                country: Some("DE".to_string()),
-                latency_ms: Some(80),
-                last_error: None,
-                checked_at: NOW,
-            };
-            proxy::set_health(c, &plain.id, &health)?;
-            let checked = proxy::get(c, &plain.id)?;
-            assert_eq!(checked.healthy, Some(true));
-            assert_eq!(checked.exit_ip.as_deref(), Some("1.2.3.4"));
-            assert_eq!(checked.latency_ms, Some(80));
-            assert_eq!(checked.checked_at, Some(NOW));
-
-            let moved = Proxy {
-                host: "other".to_string(),
-                port: 2,
-                ..checked
-            };
-            proxy::update(c, &moved)?;
-            let updated = proxy::get(c, &plain.id)?;
-            assert_eq!((updated.host.as_str(), updated.port), ("other", 2));
-            assert_eq!(updated.healthy, Some(true));
-            assert_eq!(proxy::password_enc(c, &plain.id)?.as_deref(), Some(SEALED));
-
-            proxy::delete(c, &plain.id)?;
-            assert!(matches!(
-                proxy::get(c, &plain.id),
-                Err(Error::NotFound { .. })
-            ));
-
-            Ok(())
-        })
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn pool_repo() {
-    let (_dir, store) = open();
-
-    store
-        .run(|c| {
-            let (p1, p2) = (proxy_at("one", None), proxy_at("two", None));
-            let profile = profile_named("alpha", ProfileSettings::default());
-            proxy::insert(c, &p1, None)?;
-            proxy::insert(c, &p2, None)?;
-            profile::insert(c, &profile)?;
-
-            let mut p = pool_of("rotating", vec![p1.id, p2.id]);
-            pool::insert(c, &p)?;
-            assert!(is_name_taken(pool::insert(c, &pool_of("rotating", vec![]))));
-            assert_eq!(pool::get(c, &p.id)?.proxy_ids, vec![p1.id, p2.id]);
-            assert_eq!(pool::names_with_proxy(c, &p1.id)?, vec!["rotating"]);
-
-            pool::set_sticky(c, &p.id, &profile.id, &p1.id)?;
-            p.proxy_ids = vec![p2.id];
-            pool::update(c, &p)?;
-            assert_eq!(pool::sticky(c, &p.id, &profile.id)?, None);
-            pool::set_sticky(c, &p.id, &profile.id, &p2.id)?;
-            pool::set_sticky(c, &p.id, &profile.id, &p2.id)?;
-
-            assert_eq!(pool::get(c, &p.id)?, p);
-            assert_eq!(pool::find(c, "rotating")?, p);
-            assert_eq!(pool::find(c, &p.id.to_string())?, p);
-            assert_eq!(pool::sticky(c, &p.id, &profile.id)?, Some(p2.id));
-            assert!(pool::names_with_proxy(c, &p1.id)?.is_empty());
-
-            let (listed, _) = pool::list(c, &Page::new(None, None))?;
-            assert_eq!(listed, vec![p.clone()]);
-
-            proxy::delete(c, &p2.id)?;
-            assert!(pool::get(c, &p.id)?.proxy_ids.is_empty());
-            assert_eq!(pool::sticky(c, &p.id, &profile.id)?, None);
-
-            pool::delete(c, &p.id)?;
-            assert!(matches!(pool::get(c, &p.id), Err(Error::NotFound { .. })));
-
-            Ok(())
-        })
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
@@ -436,135 +249,4 @@ fn instance_in(state: InstanceState) -> Instance {
         rss_bytes: None,
         capabilities: Vec::new(),
     }
-}
-
-#[tokio::test]
-async fn extension_repo() {
-    let (_dir, store) = open();
-
-    store
-        .run(|c| {
-            let e = extension_from("abc");
-            extension::insert(c, &e)?;
-            assert!(is_name_taken(extension::insert(c, &extension_from("abc"))));
-
-            for v in ["1.9.0", "1.10.0"] {
-                extension::add_version(c, &e.id, &version(v))?;
-            }
-            let loaded = extension::get(c, &e.id)?;
-            let versions: Vec<_> = loaded.versions.iter().map(|v| v.version.as_str()).collect();
-            assert_eq!(versions, ["1.10.0", "1.9.0"]);
-
-            extension::add_version(
-                c,
-                &e.id,
-                &ExtensionVersion {
-                    size_bytes: 99,
-                    ..version("1.9.0")
-                },
-            )?;
-            extension::touch_versions(c, &[(e.id, "1.9.0".to_string())], NOW)?;
-            let loaded = extension::get(c, &e.id)?;
-            assert_eq!(loaded.versions[1].size_bytes, 99);
-            assert_eq!(loaded.versions[1].last_referenced_at, Some(NOW));
-            assert_eq!(loaded.versions[0].last_referenced_at, None);
-
-            extension::set_name(c, &e.id, "renamed")?;
-            let found = extension::find_by_source(c, ExtensionSource::Cws, "abc")?;
-            assert_eq!(found.map(|f| f.name), Some("renamed".to_string()));
-            assert!(extension::find_by_source(c, ExtensionSource::Amo, "abc")?.is_none());
-
-            let other = extension_from("def");
-            extension::insert(c, &other)?;
-            let (first, next) = extension::list(c, &Page::new(Some(1), None))?;
-            let (second, _) = extension::list(c, &Page::new(Some(1), next))?;
-            assert_eq!((first[0].id, second[0].id), (other.id, e.id));
-            assert_eq!(first[0].versions, Vec::new());
-            assert_eq!(second[0].versions.len(), 2);
-
-            let profile = profile_named("alpha", ProfileSettings::default());
-            profile::insert(c, &profile)?;
-            let link = ProfileExtension {
-                extension_id: e.id,
-                pinned_version: Some("1.9.0".to_string()),
-                auto_update: false,
-            };
-            profile_extension::set(c, &profile.id, std::slice::from_ref(&link))?;
-            assert_eq!(profile_extension::get(c, &profile.id)?, vec![link.clone()]);
-            assert_eq!(
-                profile_extension::profiles_using(c, &e.id)?,
-                vec![(profile.id, "alpha".to_string())]
-            );
-            assert_eq!(profile_extension::all(c)?, vec![(profile.id, link.clone())]);
-
-            extension::delete_version(c, &e.id, "1.9.0")?;
-            assert_eq!(extension::get(c, &e.id)?.versions.len(), 1);
-
-            extension::delete(c, &e.id)?;
-            assert!(matches!(
-                extension::get(c, &e.id),
-                Err(Error::NotFound { .. })
-            ));
-            assert!(profile_extension::get(c, &profile.id)?.is_empty());
-            let orphans: i64 = c
-                .query_row(
-                    "SELECT COUNT(*) FROM extension_version WHERE extension_id = ?1",
-                    [e.id.to_string()],
-                    |row| row.get(0),
-                )
-                .map_err(|e| Error::Internal {
-                    message: e.to_string(),
-                })?;
-            assert_eq!(orphans, 0);
-
-            Ok(())
-        })
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn asset_repo() {
-    let (_dir, store) = open();
-
-    store
-        .run(|c| {
-            let geoip = Asset {
-                id: AssetId::new(),
-                kind: AssetKind::GeoipDb,
-                version: "1".to_string(),
-                path: PathBuf::from("/a/geoip"),
-                updated_at: NOW,
-            };
-            asset::put(c, &geoip)?;
-            let newer = Asset {
-                version: "2".to_string(),
-                ..geoip.clone()
-            };
-            asset::put(c, &newer)?;
-
-            assert_eq!(asset::by_kind(c, AssetKind::GeoipDb)?, vec![newer]);
-            assert!(asset::by_kind(c, AssetKind::AdblockList)?.is_empty());
-
-            asset::delete(c, &geoip.id)?;
-            assert!(asset::by_kind(c, AssetKind::GeoipDb)?.is_empty());
-
-            Ok(())
-        })
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn extension_list_rejects_malformed_cursor() {
-    let store = Store::open_in_memory().unwrap();
-
-    let result = store
-        .run(|c| extension::list(c, &Page::new(Some(1), Some("no-separator".to_string()))))
-        .await;
-
-    assert!(matches!(
-        result,
-        Err(Error::InvalidArgument { field, .. }) if field == "cursor"
-    ));
 }

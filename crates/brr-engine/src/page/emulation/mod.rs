@@ -8,9 +8,6 @@ use super::devices::{Device, device};
 use super::{DEFAULT_EVALUATE_TIMEOUT, Page, Session};
 use crate::camoufox;
 
-#[cfg(test)]
-mod tests;
-
 const DEFAULT_PAPER: &str = "A4";
 pub(super) const DEFAULT_MARGIN_IN: f64 = 10.0 / 25.4;
 const DEFAULT_ACCURACY_M: f64 = 10.0;

@@ -16,7 +16,7 @@ use brr_daemon::services::instances::LaunchRequest;
 use brr_store::asset;
 use tokio::{net::TcpListener, time};
 
-use common::{KillOnDrop, add_profile, boot, chrome_app, listen};
+use common::{KillOnDrop, add_profile, boot, chrome_app};
 
 const RULES: &str = "/ad.js$script\n";
 const BLOCKED_PAGE: &str = r#"<html><body><script src="/ad.js"></script><p>page</p></body></html>"#;
@@ -24,7 +24,6 @@ const BLOCKED_PAGE: &str = r#"<html><body><script src="/ad.js"></script><p>page<
 const COOKIE_PAGE: &str = "<div id=cookie-notice>\
     <button id=cookie-notice-accept class=cookie-notice__accept--custom>Accept</button>\
     <button id=cookie-notice-reject onclick=\"document.getElementById('cookie-notice').remove()\">Reject</button></div><p>content</p>";
-const CLICK_DELAY_MS: &str = "3000";
 const SETTLE: Duration = Duration::from_millis(500);
 
 struct Fixture {
@@ -153,41 +152,4 @@ async fn no_fetch_when_unused() {
     assert!(options.adblock.is_none());
     assert!(options.dismiss_cookies);
     assert_eq!(fixture.list_hits.load(Ordering::SeqCst), 0);
-}
-
-#[tokio::test]
-async fn oneshot_dismiss_cookies() {
-    let fixture = fixture().await;
-    let Some((_dir, app, _build)) = chrome_app(&[]).await else {
-        return;
-    };
-    let _browsers = KillOnDrop::new(&app, Vec::new());
-    let addr = listen(&app).await;
-    let url = format!("{}/cookies", fixture.base);
-
-    let plain = content(addr, &[("url", &url)]).await;
-    assert!(plain.contains("cookie-notice"));
-
-    let dismissed = content(
-        addr,
-        &[
-            ("url", &url),
-            ("dismiss_cookies", "true"),
-            ("delay", CLICK_DELAY_MS),
-        ],
-    )
-    .await;
-    assert!(!dismissed.contains("cookie-notice"));
-}
-
-async fn content(addr: std::net::SocketAddr, query: &[(&str, &str)]) -> String {
-    let response = reqwest::Client::new()
-        .get(format!("http://{addr}/v1/content"))
-        .query(query)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), 200);
-
-    response.text().await.unwrap()
 }

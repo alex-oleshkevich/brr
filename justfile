@@ -26,6 +26,10 @@ lint:
 lint-crate CRATE:
     cargo clippy -p {{ CRATE }} --all-targets -- -D warnings
 
+[doc("apply the fixes clippy can make itself, e.g. unused imports")]
+fix:
+    cargo clippy --fix --workspace --all-targets --allow-dirty --allow-staged
+
 [doc("format in place")]
 fmt:
     cargo fmt --all

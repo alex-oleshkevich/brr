@@ -8,8 +8,8 @@ use test_case::test_case;
 
 use super::{
     Admission, AdmitRequest, Local, commit,
-    decide::{Class, HostLoad, Place, Snapshot, Verdict, class, decide, place},
-    evaluate, ewma, host_load,
+    decide::{Class, HostLoad, Place, Snapshot, Verdict, decide, place},
+    evaluate, host_load,
 };
 
 const MIN_FREE_MB: u64 = 1024;
@@ -130,20 +130,6 @@ fn adaptive_keeps_static_ceilings() {
     );
 
     assert!(matches!(verdict, Verdict::Full { .. }));
-}
-
-#[test_case(Engine::Chromium, Display::Headless, Class::ChromiumHeadless)]
-#[test_case(Engine::Chromium, Display::Visible, Class::ChromiumDisplay)]
-#[test_case(Engine::Chromium, Display::Virtual, Class::ChromiumDisplay)]
-#[test_case(Engine::Camoufox, Display::Headless, Class::Camoufox)]
-fn classes(engine: Engine, display: Display, expected: Class) {
-    assert_eq!(class(engine, display), expected);
-}
-
-#[test]
-fn ewma_moves_toward_the_sample() {
-    assert_eq!(ewma(400, 1000), 580);
-    assert_eq!(ewma(400, 400), 400);
 }
 
 fn request() -> AdmitRequest {

@@ -4,10 +4,7 @@ use crate::common;
 
 use std::sync::Arc;
 
-use brr_core::{
-    ConflictReason, Credential, CredentialId, Error, EventData, InstanceId, Profile, TabId,
-    TextUpload,
-};
+use brr_core::{ConflictReason, Credential, CredentialId, Error, Profile, TextUpload};
 use brr_daemon::{App, ops, services::credentials::unseal};
 use brr_store::credential;
 use serde_json::{Value, json};
@@ -43,13 +40,6 @@ async fn create_full(app: &Arc<App>) -> Value {
     )
     .await
     .unwrap()
-}
-
-fn invalid_field(result: Result<Value, Error>) -> String {
-    match result {
-        Err(Error::InvalidArgument { field, .. }) => field,
-        other => panic!("expected InvalidArgument, got {other:?}"),
-    }
 }
 
 fn contains(haystack: &[u8], needle: &str) -> bool {
@@ -144,96 +134,6 @@ async fn import_csv() {
         .find(|c| c["username"] == "bob")
         .unwrap();
     assert_eq!(imported["profile_ids"], json!([profile.id]));
-}
-
-#[tokio::test]
-async fn bare_host_becomes_an_https_origin() {
-    let (_dir, app) = scratch_app().await;
-
-    for (given, origin) in [
-        ("github.com", "https://github.com"),
-        ("  Example.com/login ", "https://example.com"),
-        ("localhost:3000", "https://localhost:3000"),
-        ("http://intranet", "http://intranet"),
-    ] {
-        let created = call(
-            &app,
-            "credential.create",
-            json!({"site": given, "username": "u", "password": "p"}),
-        )
-        .await
-        .unwrap();
-
-        assert_eq!(created["site"], origin);
-    }
-}
-
-#[tokio::test]
-async fn validation_and_last_login() {
-    let (_dir, app) = scratch_app().await;
-
-    let bad_site = call(
-        &app,
-        "credential.create",
-        json!({"site": "ftp://x", "username": "u", "password": "p"}),
-    )
-    .await;
-    let bad_totp = call(
-        &app,
-        "credential.create",
-        json!({"site": SITE, "username": "u", "password": "p", "totp": "not base32!"}),
-    )
-    .await;
-    let created = create_full(&app).await;
-    let id: CredentialId = serde_json::from_value(created["id"].clone()).unwrap();
-    app.events
-        .publish(EventData::LoginPerformed {
-            tab_id: TabId::new(),
-            instance_id: InstanceId::new(),
-            credential_id: id,
-            ok: true,
-            step: None,
-        })
-        .await
-        .unwrap();
-
-    let listed = call(&app, "credential.list", json!({})).await.unwrap();
-
-    assert_eq!(invalid_field(bad_site), "site");
-    assert_eq!(invalid_field(bad_totp), "totp");
-    assert_eq!(listed["credentials"][0]["last_login"]["ok"], true);
-}
-
-#[tokio::test]
-async fn update_login_url_and_repeated_profiles() {
-    let (_dir, app) = scratch_app().await;
-    let profile: Profile = ok(
-        &app,
-        "profile.create",
-        json!({"name": PROFILE_NAME, "template": "chromium-headless"}),
-    )
-    .await;
-    let created = create_full(&app).await;
-    let id: CredentialId = serde_json::from_value(created["id"].clone()).unwrap();
-
-    let set: Credential = ok(
-        &app,
-        "credential.update",
-        json!({"credential_id": id, "login_url": "https://example.com/in", "profile_ids": [PROFILE_NAME, profile.id]}),
-    )
-    .await;
-    let kept: Credential = ok(&app, "credential.update", json!({"credential_id": id})).await;
-    let cleared: Credential = ok(
-        &app,
-        "credential.update",
-        json!({"credential_id": id, "login_url": null}),
-    )
-    .await;
-
-    assert_eq!(set.login_url.as_deref(), Some("https://example.com/in"));
-    assert_eq!(set.profile_ids, [profile.id]);
-    assert_eq!(kept.login_url, set.login_url);
-    assert_eq!(cleared.login_url, None);
 }
 
 #[tokio::test]

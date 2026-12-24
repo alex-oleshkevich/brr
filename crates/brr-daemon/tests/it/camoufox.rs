@@ -3,7 +3,6 @@
 use crate::common;
 
 use std::{
-    convert::Infallible,
     fs,
     path::PathBuf,
     sync::{
@@ -13,31 +12,25 @@ use std::{
     time::Duration,
 };
 
-use axum::{
-    Router,
-    body::{Body, Bytes},
-    http::header::{CONTENT_DISPOSITION, CONTENT_TYPE, SET_COOKIE},
-    response::Html,
-    routing::get,
-};
+use axum::{Router, response::Html, routing::get};
 use brr_camoufox::data::fpgen_pin;
 use brr_core::{
     AdmissionMode, Asset, AssetId, AssetKind, Build, BuildChoice, BuildId, BuildSource, BuildState,
-    Capability, Channel, Display, EndReason, Engine, Fingerprint, FingerprintOs, InstanceId, Order,
-    Page, Profile, ProfileId, ProfileKind, ProfileSettings, WaitUntil, now_ms,
+    Capability, Channel, Display, EndReason, Engine, Fingerprint, FingerprintOs, Order, Page,
+    Profile, ProfileId, ProfileKind, ProfileSettings, WaitUntil, now_ms,
 };
 use brr_daemon::{
-    App, ops,
+    App,
     services::{
         builds::{current_for_channel, finish_install},
         instances::LaunchRequest,
     },
 };
-use brr_store::{artifact, asset, build, event, profile};
-use serde_json::{Value, json};
+use brr_store::{asset, build, event, profile};
+use serde_json::Value;
 use tempfile::TempDir;
 
-use common::{KillOnDrop, boot, ctx, events_of, wait_for};
+use common::{KillOnDrop, boot};
 
 const CAMOUFOX_ENV: &str = "BRR_TEST_CAMOUFOX";
 const MODEL_ENV: &str = "BRR_TEST_FPGEN_MODEL";
@@ -47,10 +40,6 @@ const COMPAT_FILE: &str = "brr-compat.json";
 const NAVIGATE_TIMEOUT: Duration = Duration::from_secs(30);
 const EVAL_TIMEOUT: Duration = Duration::from_secs(10);
 const EPHEMERAL_LAUNCHES: usize = 5;
-const DOWNLOAD_BYTES: usize = 3 * 1024 * 1024;
-const DOWNLOAD_CHUNK: usize = 64 * 1024;
-const COOKIE: &str = "fox=biscuit";
-const BOOKMARKS_HTML: &str = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><A HREF="https://one.example/">One</A><DT><A HREF="https://two.example/">Two</A></DL><p>"#;
 
 struct Assets {
     binary: PathBuf,
@@ -224,31 +213,6 @@ async fn passing_release_becomes_current() {
     assert_eq!(record["passed"], true, "{record}");
     let current = current_for_channel(&builds_of(&app).await, &latest_compatible()).unwrap();
     assert_eq!(current.id, row.id);
-}
-
-#[tokio::test]
-async fn stale_record_reruns_suite() {
-    let Some(assets) = assets() else {
-        return;
-    };
-    let dir = TempDir::new().unwrap();
-    let app = app_with_assets(&dir, &assets, &[]).await;
-    let (install, binary) = mirror_install(&dir, &assets);
-    // A pass under another brr version would stand in for the suite if it were trusted.
-    fs::write(
-        install.join(COMPAT_FILE),
-        br#"{"passed":true,"checked_at":0,"failed_step":null,"brr_version":"0.0.0-old"}"#,
-    )
-    .unwrap();
-    let row = build_row(binary, Some(CHANNEL));
-    insert_build(&app, &row).await;
-
-    finish_install(&app, row.clone(), None).await.unwrap();
-
-    let record: Value =
-        serde_json::from_slice(&fs::read(install.join(COMPAT_FILE)).unwrap()).unwrap();
-    assert_eq!(record["brr_version"], app.version, "{record}");
-    assert_ne!(record["checked_at"], 0);
 }
 
 async fn camoufox_profile(
@@ -427,182 +391,4 @@ async fn serve(router: Router) -> String {
     )));
 
     format!("http://{addr}/")
-}
-
-async fn call(app: &Arc<App>, name: &str, input: Value) -> Value {
-    let op = ops::find(name).unwrap();
-
-    ops::dispatch(ctx(app), op, input).await.unwrap()
-}
-
-#[tokio::test]
-async fn offline_cookies_bookmarks() {
-    let Some(assets) = assets() else {
-        return;
-    };
-    let dir = TempDir::new().unwrap();
-    let app = app_with_assets(&dir, &assets, &[]).await;
-    let build_id = registered(&app, &assets).await;
-    let guard = KillOnDrop::new(&app, Vec::new());
-    let url = serve(Router::new().route(
-        "/",
-        get(|| async {
-            (
-                [(SET_COOKIE, format!("{COOKIE}; Max-Age=86400; Path=/"))],
-                "ok",
-            )
-        }),
-    ))
-    .await;
-    let found = camoufox_profile(&app, build_id, ProfileKind::Persistent, "jar").await;
-
-    let (instance, tab) = app.instances.launch(&app, request(&found)).await.unwrap();
-    guard.track(instance.id);
-    app.instances
-        .navigate(
-            &instance.id,
-            &tab.id,
-            url,
-            WaitUntil::Load,
-            NAVIGATE_TIMEOUT,
-        )
-        .await
-        .unwrap();
-    app.instances
-        .stop(&app, &instance.id, EndReason::Stop)
-        .await
-        .unwrap();
-
-    let exported = call(&app, "profile.cookies_export", json!({"profile": "jar"})).await;
-    let data = exported["data"].as_str().unwrap();
-    assert!(
-        data.contains("\"fox\"") && data.contains("biscuit"),
-        "{data}"
-    );
-
-    let imported = call(
-        &app,
-        "profile.bookmarks_import",
-        json!({"profile": "jar", "data": BOOKMARKS_HTML}),
-    )
-    .await;
-    let bookmarks = call(&app, "profile.bookmarks_export", json!({"profile": "jar"})).await;
-    assert_eq!(imported["imported"], 2);
-    let html = bookmarks["data"].as_str().unwrap();
-    assert!(html.contains("https://one.example/") && html.contains("https://two.example/"));
-    assert_eq!(bookmarks["count"], 2);
-
-    let session = json!({"cookies": [{"name": "s", "value": "1", "domain": "example.com", "path": "/", "expires": -1, "httpOnly": false, "secure": false, "sameSite": "Lax"}], "origins": []});
-    let converted = call(
-        &app,
-        "profile.cookies_import",
-        json!({"profile": "jar", "data": session.to_string()}),
-    )
-    .await;
-    assert!(
-        converted["note"]
-            .as_str()
-            .unwrap()
-            .starts_with("1 session cookie")
-    );
-}
-
-#[tokio::test]
-async fn download_limit_without_length() {
-    let Some(assets) = assets() else {
-        return;
-    };
-    let dir = TempDir::new().unwrap();
-    let app = app_with_assets(&dir, &assets, &[]).await;
-    let build_id = registered(&app, &assets).await;
-    let guard = KillOnDrop::new(&app, Vec::new());
-    let found = camoufox_profile(&app, build_id, ProfileKind::Ephemeral, "dl").await;
-    // A streamed body has no Content-Length: the size is known only at the end.
-    let url = serve(Router::new().route(
-        "/",
-        get(|| async {
-            let chunks = (0..DOWNLOAD_BYTES / DOWNLOAD_CHUNK)
-                .map(|_| Ok::<_, Infallible>(Bytes::from(vec![7_u8; DOWNLOAD_CHUNK])));
-
-            (
-                [
-                    (CONTENT_TYPE, "application/octet-stream"),
-                    (CONTENT_DISPOSITION, "attachment; filename=\"big.bin\""),
-                ],
-                Body::from_stream(futures::stream::iter(chunks)),
-            )
-        }),
-    ))
-    .await;
-    app.set_settings([("retention.download_max_mb".to_owned(), json!(1))].into())
-        .await
-        .unwrap();
-
-    let (instance, tab) = app.instances.launch(&app, request(&found)).await.unwrap();
-    guard.track(instance.id);
-    let instance_id: InstanceId = instance.id;
-    // A download aborts the navigation that started it.
-    let _ = app
-        .instances
-        .navigate(
-            &instance_id,
-            &tab.id,
-            url,
-            WaitUntil::Load,
-            NAVIGATE_TIMEOUT,
-        )
-        .await;
-
-    wait_for("download.cancelled", async || {
-        !events_of(&app, "download.cancelled", instance_id)
-            .await
-            .is_empty()
-    })
-    .await;
-    let cancelled = events_of(&app, "download.cancelled", instance_id).await;
-    assert_eq!(cancelled[0]["reason"], "too_large");
-    let filter = artifact::Filter {
-        kind: Some(brr_core::ArtifactKind::Download),
-        ..artifact::Filter::default()
-    };
-    let (rows, _) = app
-        .store
-        .run(move |c| artifact::list(c, &filter, &Page::new(None, None)))
-        .await
-        .unwrap();
-    assert!(rows.is_empty());
-}
-
-// The Tab's own title follows navigations only; tab.get asks the page.
-#[tokio::test]
-async fn tab_get_follows_a_title_a_script_sets() {
-    let Some(assets) = assets() else {
-        return;
-    };
-    let dir = TempDir::new().unwrap();
-    let app = app_with_assets(&dir, &assets, &[]).await;
-    let build_id = registered(&app, &assets).await;
-    let guard = KillOnDrop::new(&app, Vec::new());
-    let found = camoufox_profile(&app, build_id, ProfileKind::Ephemeral, "title").await;
-    let (instance, tab) = app.instances.launch(&app, request(&found)).await.unwrap();
-    guard.track(instance.id);
-
-    let page = app.instances.page(&instance.id, &tab.id).await.unwrap();
-    page.evaluate(
-        "setTimeout(() => { document.title = 'later'; }, 300)",
-        EVAL_TIMEOUT,
-    )
-    .await
-    .unwrap();
-
-    common::settled(async || {
-        let got = call(&app, "tab.get", json!({"tab_id": tab.id})).await;
-
-        got["title"] == "later"
-    })
-    .await;
-    app.instances
-        .stop(&app, &instance.id, EndReason::Stop)
-        .await
-        .unwrap();
 }

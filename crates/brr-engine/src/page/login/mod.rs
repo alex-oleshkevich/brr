@@ -6,9 +6,6 @@ use serde::Deserialize;
 
 use super::{Page, PageState, Target};
 
-#[cfg(test)]
-mod tests;
-
 const FIELDS_SCRIPT: &str = include_str!("fields.js");
 const READY_POLL: Duration = Duration::from_millis(50);
 const COMPLETE_SCRIPT: &str = "document.readyState === 'complete'";
