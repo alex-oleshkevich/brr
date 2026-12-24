@@ -1,18 +1,18 @@
 ---
 name: brr
-description: Use for browsing with a real browser: open sites, read or screenshot pages, fill forms, log in, scrape, or anything behind a login, captcha or bot check.
+description: Use for browsing with a real browser. Opens sites, reads or screenshots pages, fills forms, logs in, scrapes, and gets past logins, captchas and bot checks.
 ---
 
 # brr
 
 brr runs real browsers from saved Profiles and lets a person step in when you are stuck.
 
-**Run `brr prime` first.** It prints the guide, plus what is running right now: installed
+**If you can run the `brr` command, run `brr prime` first.** It prints the guide, plus what is running right now: installed
 browsers, Profiles, open browsers and the web UI address. Run it again after your context is
 cleared or compacted.
 
-When `brr prime` is unavailable, here is the core loop. MCP tool names are shown first, with the
-CLI command in brackets:
+With MCP tools only, this page is the whole guide. The core loop, MCP tool names first and the CLI
+command in brackets:
 
 1. `profile_launch{profile, url}` (`brr profile launch <profile> --url <url>`). With no Profile
    yet, create one: `profile_create{name, template: "chromium-headless"}`.
