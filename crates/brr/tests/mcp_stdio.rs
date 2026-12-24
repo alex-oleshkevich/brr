@@ -3,7 +3,7 @@
 use std::{
     io::{BufRead, BufReader, Write},
     process::{Child, ChildStdin, Command, ExitStatus, Stdio},
-    sync::mpsc::{self, Receiver},
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
     thread,
     time::{Duration, Instant},
 };
@@ -17,6 +17,7 @@ use tempfile::TempDir;
 
 const BRR: &str = env!("CARGO_BIN_EXE_brr");
 const READ_TIMEOUT: Duration = Duration::from_secs(20);
+const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const ENDED_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(100);
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -142,29 +143,31 @@ impl Session {
 
     fn close(mut self) -> ExitStatus {
         drop(self.stdin.take());
-        let status = self.child.wait().expect("wait");
 
-        self.assert_remaining_lines_are_jsonrpc();
-
-        status
+        self.exit_status()
     }
 
     fn terminate(mut self) -> ExitStatus {
         let pid = i32::try_from(self.child.id()).expect("pid");
         kill(Pid::from_raw(pid), Signal::SIGTERM).expect("signal");
-        let status = self.child.wait().expect("wait");
 
-        self.assert_remaining_lines_are_jsonrpc();
-
-        status
+        self.exit_status()
     }
 
-    // The reader thread ends at EOF, which the child's exit guarantees.
-    fn assert_remaining_lines_are_jsonrpc(&self) {
-        for line in self.lines.iter() {
-            let message: Value = serde_json::from_str(&line).expect("stdout line is JSON");
-            assert_eq!(message["jsonrpc"], "2.0", "{line}");
+    // The child holds stdout open until it exits, so the reader's end bounds the wait.
+    fn exit_status(&mut self) -> ExitStatus {
+        loop {
+            match self.lines.recv_timeout(EXIT_TIMEOUT) {
+                Ok(line) => {
+                    let message: Value = serde_json::from_str(&line).expect("stdout line is JSON");
+                    assert_eq!(message["jsonrpc"], "2.0", "{line}");
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => panic!("brr mcp still runs"),
+            }
         }
+
+        self.child.wait().expect("wait")
     }
 }
 
@@ -220,7 +223,9 @@ fn call_forwarding() {
 #[test]
 fn sigterm_exits_zero() {
     let scratch = Scratch::start();
-    let session = scratch.mcp(&[]);
+    let mut session = scratch.mcp(&[]);
+    // Once it answers, brr mcp waits for the next line on the open stdin.
+    session.request("tools/list", json!({}));
 
     assert!(session.terminate().success());
 }

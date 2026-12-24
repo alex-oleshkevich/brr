@@ -46,12 +46,20 @@ fn main() -> ExitCode {
         }
     };
 
-    runtime.block_on(async {
+    let code = runtime.block_on(async {
         match start(&matches).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => report(&error),
         }
-    })
+    });
+
+    // tokio cannot cancel its blocking read of stdin, so a plain drop would keep `brr mcp` alive
+    // until the client writes or closes stdin.
+    if matches.subcommand_name() == Some(cli::MCP) {
+        runtime.shutdown_background();
+    }
+
+    code
 }
 
 fn is_daemon_run(matches: &ArgMatches) -> bool {
