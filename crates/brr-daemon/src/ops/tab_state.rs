@@ -248,7 +248,9 @@ struct EmulateInput {
 #[serde(deny_unknown_fields)]
 struct BlockRequestsInput {
     tab_id: Option<TabId>,
+    #[serde(default)]
     patterns: Vec<String>,
+    #[serde(default)]
     types: Vec<ResourceType>,
 }
 
