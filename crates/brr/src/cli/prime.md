@@ -83,7 +83,7 @@ Every error says what to do. The ones that change your plan:
 | `StaleRef`, `ElementNotFound` | Take a new `snapshot` and pick the element again. |
 | `LeaseHeld` | Another Client owns the Tab or the Instance. Open your own Tab, or wait. |
 | `LeaseLost` | The user took over your Tab or the Lease was released. Stop driving it and check `tab_get`. |
-| `BuildMissing` | Install the browser: `build_install{source, channel}`, poll `build_get` until it is `installed`, then launch again. |
+| `BuildMissing` | Install the browser from a shell, or ask the user to: `brr build install --source <source>`. Repeat `brr build list` until it says `installed`, then launch again. |
 | `CapExceeded` | The machine is full. Stop an Instance you no longer need, then launch again. |
 | `Conflict` with reason `profile_locked` | The Profile already runs. Find it with `instance_list` and open a Tab in it with `tab_open{instance_id}`, or use another Profile. |
 
@@ -105,5 +105,5 @@ Never print, log or paste the operator key; read it from the environment.
 ## More
 
 - `brr <command> --help` lists every flag. MCP tool schemas describe every argument.
-- `brr doctor` checks this machine. `events_list` shows what happened, newest first.
+- `brr doctor` checks this machine. `brr events` shows what happened, newest first.
 - The web UI shows the browsers live and lets the user step in. Its address is below.
