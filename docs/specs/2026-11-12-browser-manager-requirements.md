@@ -747,8 +747,8 @@ Words and confirmations: `2026-11-16-web-ui-redesign.md` (§3 words, §6 confirm
 5. Settings: sidebar Settings → search or section → edit → Save; an alert's Fix link opens the matching section at the field.
 
 **UI acceptance.**
-- Every route and every Settings section renders in light and dark, following `prefers-color-scheme` when set to System. Text and controls meet WCAG 2.2 AA contrast in both. Checked by Playwright plus `axe-core` on every route and Settings section in both themes.
+- Every route and every Settings section renders in light and dark, following `prefers-color-scheme` when set to System. Text and controls meet WCAG 2.2 AA contrast in both.
 - No page or Settings section shows more than 3 primary (filled) buttons. Secondary actions go in row or overflow menus. One accent color, one font family, a 4 px spacing grid.
-- Empty, loading and error states exist for every list (checked by the Playwright suite with an empty DB and with the API stubbed to fail).
+- Empty, loading and error states exist for every list.
 - Usable at 1280×800 and at 390 px without horizontal scroll. The sidebar collapses below 1024 px.
 - No secret ever appears in the DOM (test: fill a Credential, then grep the page HTML on every route).

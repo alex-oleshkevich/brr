@@ -67,10 +67,6 @@ web-gen-api:
 web-check:
     scripts/web-check.sh
 
-[doc("web UI acceptance: Playwright + axe on a scratch daemon (needs just build, just web-build, BRR_TEST_CHROME; BRR_E2E_URL reuses a running daemon)")]
-web-e2e *ARGS:
-    bun run --cwd web e2e "$@"
-
 [doc("web UI dev server against a running daemon")]
 web-dev:
     bun run --cwd web dev

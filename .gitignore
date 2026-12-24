@@ -10,8 +10,6 @@
 /web/node_modules/
 /web/.svelte-kit/
 extension/dist/
-/web/test-results/
-/web/tests/e2e/test-results/
 /.codegraph/
 /dist/
 /.envrc

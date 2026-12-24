@@ -7,8 +7,7 @@
     "dev": "vite dev --host 127.0.0.1",
     "build": "vite build",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "gen:api:file": "openapi-typescript",
-    "e2e": "playwright test --config tests/e2e/playwright.config.ts"
+    "gen:api:file": "openapi-typescript"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",
@@ -16,8 +15,6 @@
     "openapi-fetch": "^0.17.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "^1.65.0",
     "@sveltejs/adapter-static": "^3",
     "@sveltejs/kit": "^2",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

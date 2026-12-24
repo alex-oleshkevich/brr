@@ -25,7 +25,7 @@ serde_json, schemars, inventory, rusqlite (bundled), rusqlite_migration, ulid, t
 thiserror, anyhow, tracing, tracing-subscriber, clap, nix, libc, bytes, command-fds, object_store (aws),
 rust-embed, chacha20poly1305, keyring, totp-rs, age, tar, zstd, zip, sha2, base64, rand,
 dom_smoothie, htmd, adblock, aes, cbc, tokio-rustls, rustls, rustls-platform-verifier, lzma-rs, maxminddb, zeroize, hmac, hkdf, pbkdf2, argon2, rsa, sha1 (2026-11-17, Bitwarden), pdf-extract (2026-11-20, web fetch); dev: test-case, tempfile. Web: SvelteKit + adapter-static,
-openapi-typescript, openapi-fetch, hand-written CSS, no component library; web dev: @playwright/test, @axe-core/playwright (spec §21). Extension: typescript, @types/chrome (dev).
+openapi-typescript, openapi-fetch, hand-written CSS, no component library. Extension: typescript, @types/chrome (dev).
 
 **Any other crate or npm package needs the user's approval — hard stop.** A sub-agent that needs
 one stops and reports it with its current version, why existing deps don't cover it, and the
