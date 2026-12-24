@@ -104,6 +104,6 @@ Never print, log or paste the operator key; read it from the environment.
 
 ## More
 
-- `brr <command> --help` lists every flag. MCP tool schemas describe every argument.
+- `brr <command> --help` lists every flag. MCP tool schemas list every argument.
 - `brr doctor` checks this machine. `brr events` shows what happened, newest first.
 - The web UI shows the browsers live and lets the user step in. Its address is below.

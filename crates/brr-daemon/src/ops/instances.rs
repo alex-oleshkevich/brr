@@ -96,7 +96,7 @@ static STOP: OperationSpec = OperationSpec {
     name: "instance.stop",
     group: "instance",
     toolset: Toolset::Instances,
-    summary: "Stop an Instance and close its Tabs; another Client's Lease stops it unless `force` is set, which ends that Client's calls with LeaseLost",
+    summary: "Stop an Instance and close its Tabs; refused while another Client holds a Lease on it, unless `force` is set, which ends that Client's calls with LeaseLost",
     http: Http {
         method: Method::Post,
         path: "/v1/instances/{instance_id}/stop",

@@ -2,6 +2,7 @@ use brr_core::{Http, Method, OperationSpec, Toolset};
 use clap::Command;
 use schemars::{Schema, SchemaGenerator, json_schema};
 use serde_json::{Value, json};
+use test_case::test_case;
 
 use crate::cli::{
     args::{add, input},
@@ -34,6 +35,36 @@ fn navigate_flags_and_positional_become_input() {
         input,
         json!({"url": "https://x", "tab_id": TAB_ID, "wait_until": "domcontentloaded"})
     );
+}
+
+#[test]
+fn enum_lists_split_on_commas() {
+    let input = parse(&[
+        "brr",
+        "tab",
+        "block-requests",
+        "--types",
+        "image,font",
+        "--types",
+        "media",
+        "--tab-id",
+        TAB_ID,
+    ]);
+
+    assert_eq!(
+        input,
+        json!({"types": ["image", "font", "media"], "tab_id": TAB_ID})
+    );
+}
+
+#[test_case("screenshot", "--full-page", true ; "image flag on an image")]
+#[test_case("markdown", "--full-page", false ; "image flag on text")]
+#[test_case("pdf", "--paper=A4", true ; "pdf flag on a pdf")]
+#[test_case("screenshot", "--paper=A4", false ; "pdf flag on an image")]
+fn shot_takes_only_the_flags_of_its_kind(kind: &str, flag: &str, taken: bool) {
+    let argv = ["brr", "shot", kind, "https://x", flag];
+
+    assert_eq!(command().try_get_matches_from(argv).is_ok(), taken);
 }
 
 #[test]
@@ -141,10 +172,16 @@ fn upload_file_reads_local_paths_into_items() {
         "input",
         "--files",
         path,
+        "--tab-id",
+        TAB_ID,
     ]);
 
     assert_eq!(
         input,
-        json!({"selector": "input", "files": [{"name": "note.txt", "data": "aGk="}]})
+        json!({
+            "selector": "input",
+            "files": [{"name": "note.txt", "data": "aGk="}],
+            "tab_id": TAB_ID
+        })
     );
 }

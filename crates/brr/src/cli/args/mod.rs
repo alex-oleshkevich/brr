@@ -5,7 +5,7 @@ use brr_daemon::mcp::inline_schema;
 use clap::{Arg, ArgAction, ArgMatches, builder::PossibleValuesParser, value_parser};
 use serde_json::{Map, Value, json};
 
-use super::files;
+use super::{files, help};
 
 #[cfg(test)]
 mod tests;
@@ -21,14 +21,41 @@ const NULL: &str = "null";
 const UPLOAD_DATA: &str = "data";
 const UPLOAD_NAME: &str = "name";
 const TRUE: &str = "true";
-// `--tags a,b` and `--tags a --tags b` both give two items. Only for lists of names and ids: an
-// option value or a URL may hold a comma.
+const FLAG_VALUE: &str = "true|false";
+// `--tags a,b` and `--tags a --tags b` both give two items. Only for enums and lists of names and
+// ids: an option value or a URL may hold a comma.
 const LIST_DELIMITER: char = ',';
-const DELIMITED_LISTS: [&str; 2] = ["tags", "profile_ids"];
+const DELIMITED_LISTS: [&str; 3] = ["tags", "profile_ids", "proxy_ids"];
+const TAB_OPS: &str = "tab.";
+const TAB_OPEN: &str = "tab.open";
+const TAB_ID: &str = "tab_id";
+const INSTANCE_ID: &str = "instance_id";
+const ONESHOT_GROUP: &str = "oneshot";
+const ONESHOT_SCREENSHOT: &str = "oneshot.screenshot";
+const ONESHOT_PDF: &str = "oneshot.pdf";
+// The one-shot ops share one input type, and the daemon refuses these for the other kinds.
+const SCREENSHOT_FIELDS: [&str; 6] = [
+    "area",
+    "selector",
+    "full_page",
+    "format",
+    "quality",
+    "transparent",
+];
+const PDF_FIELDS: [&str; 6] = [
+    "paper",
+    "landscape",
+    "margin",
+    "pdf_scale",
+    "pages",
+    "print_background",
+];
 // Integer flags that take a point in time; events.list `since` is an event seq, not a time.
-const EPOCH_FIELDS: [(&str, &str); 4] = [
+const EPOCH_FIELDS: [(&str, &str); 6] = [
     ("instance.list", "since"),
     ("instance.list", "until"),
+    ("mcp_call.list", "since"),
+    ("mcp_call.list", "until"),
     ("events.list", "from_ts"),
     ("events.list", "to_ts"),
 ];
@@ -41,6 +68,7 @@ enum Kind {
     Flag,
     Choice(Vec<String>),
     List,
+    ChoiceList(Vec<String>),
     Json,
     FileIn { text: bool },
     FileList,
@@ -73,7 +101,7 @@ pub fn add(mut command: clap::Command, spec: &OperationSpec) -> clap::Command {
                 .long(OUTPUT)
                 .value_name("PATH")
                 .value_parser(value_parser!(PathBuf))
-                .help("Write the file output to PATH"),
+                .help("Write the result to PATH; binary results need it, text prints without it"),
         );
     }
 
@@ -83,7 +111,7 @@ pub fn add(mut command: clap::Command, spec: &OperationSpec) -> clap::Command {
                 .num_args(2..)
                 .value_names(KEY_VALUE)
                 .required(true)
-                .help("setting key and value pairs; a value is JSON, else a string"),
+                .help("Setting keys and new values, see `brr settings get`; a value is JSON, else text"),
         ),
         Shape::Fields(fields) => {
             let file_ins = fields
@@ -157,15 +185,15 @@ fn shape(spec: &OperationSpec) -> Shape {
     Shape::Fields(
         properties
             .iter()
+            .filter(|(name, _)| applies(spec.name, spec.group, name))
             .map(|(name, property)| {
                 let kind = kind_of(property);
 
                 Field {
-                    required: required(name),
+                    required: required(name) || needs_id(spec.name, name),
                     nullable: nullable(property),
-                    help: property
-                        .get("description")
-                        .and_then(Value::as_str)
+                    help: help::arg(spec.name, name)
+                        .or_else(|| property.get("description").and_then(Value::as_str))
                         .map(str::to_string),
                     name: name.clone(),
                     kind,
@@ -173,6 +201,23 @@ fn shape(spec: &OperationSpec) -> Shape {
             })
             .collect(),
     )
+}
+
+fn applies(op: &str, group: &str, field: &str) -> bool {
+    let only_for = if SCREENSHOT_FIELDS.contains(&field) {
+        ONESHOT_SCREENSHOT
+    } else if PDF_FIELDS.contains(&field) {
+        ONESHOT_PDF
+    } else {
+        return true;
+    };
+
+    group != ONESHOT_GROUP || op == only_for
+}
+
+// Over MCP these default to the Client's current Tab; every CLI call is a new Client without one.
+fn needs_id(op: &str, field: &str) -> bool {
+    (op.starts_with(TAB_OPS) && field == TAB_ID) || (op == TAB_OPEN && field == INSTANCE_ID)
 }
 
 fn kind_of(schema: &Value) -> Kind {
@@ -197,7 +242,10 @@ fn kind_of(schema: &Value) -> Kind {
         Some("integer") => Kind::Integer,
         Some("number") => Kind::Number,
         Some("boolean") => Kind::Flag,
-        Some("array") if schema.get("items").and_then(type_name) == Some("string") => Kind::List,
+        Some("array") if schema.get("items").and_then(type_name) == Some("string") => schema
+            .get("items")
+            .and_then(choices)
+            .map_or(Kind::List, Kind::ChoiceList),
         Some(_) => Kind::Json,
         None => variants(schema)
             .iter()
@@ -287,7 +335,8 @@ fn arg(field: &Field, positional: bool, short_i: bool) -> Arg {
             .allow_negative_numbers(true),
         // `--pinned` is true, `--pinned=false` is false; the `=` keeps `false` from reading as a value.
         Kind::Flag => arg
-            .help(flag_help(field))
+            .value_name(FLAG_VALUE)
+            .hide_possible_values(true)
             .value_parser(value_parser!(bool))
             .num_args(0..=1)
             .require_equals(true)
@@ -302,6 +351,10 @@ fn arg(field: &Field, positional: bool, short_i: bool) -> Arg {
             .action(ArgAction::Append)
             .value_delimiter(LIST_DELIMITER),
         Kind::List => arg.action(ArgAction::Append),
+        Kind::ChoiceList(choices) => arg
+            .value_parser(PossibleValuesParser::new(choices.clone()))
+            .action(ArgAction::Append)
+            .value_delimiter(LIST_DELIMITER),
         Kind::Json => arg.value_parser(parse_json),
         Kind::FileIn { .. } => {
             let arg = arg.value_name("PATH").value_parser(value_parser!(PathBuf));
@@ -309,15 +362,6 @@ fn arg(field: &Field, positional: bool, short_i: bool) -> Arg {
             if short_i { arg.short('i') } else { arg }
         }
     }
-}
-
-fn flag_help(field: &Field) -> String {
-    let what = field.help.as_deref().unwrap_or(&field.name);
-
-    format!(
-        "{what} (`--{}=false` turns it off)",
-        field.name.replace('_', "-")
-    )
 }
 
 // null means "unset" only where a call changes an existing thing, and only for a field that can
@@ -336,11 +380,13 @@ fn clear_id(name: &str) -> String {
 }
 
 fn clear_arg(field: &Field) -> Arg {
+    let flag = field.name.replace('_', "-");
+
     Arg::new(clear_id(&field.name))
-        .long(format!("clear-{}", field.name.replace('_', "-")))
+        .long(format!("clear-{flag}"))
         .action(ArgAction::SetTrue)
         .conflicts_with(field.name.clone())
-        .help(format!("Clear {}", field.name))
+        .help(format!("Unset what --{flag} sets"))
 }
 
 fn parse_epoch_ms(raw: &str) -> Result<i64, String> {
@@ -385,7 +431,7 @@ fn value(field: &Field, matches: &ArgMatches) -> anyhow::Result<Option<Value>> {
         Kind::Text | Kind::Choice(_) => matches.get_one::<String>(name).map(|text| json!(text)),
         Kind::Integer => matches.get_one::<i64>(name).map(|number| json!(number)),
         Kind::Number => matches.get_one::<f64>(name).map(|number| json!(number)),
-        Kind::List => matches
+        Kind::List | Kind::ChoiceList(_) => matches
             .get_many::<String>(name)
             .map(|items| json!(items.collect::<Vec<_>>())),
         Kind::Json => matches.get_one::<Value>(name).cloned(),

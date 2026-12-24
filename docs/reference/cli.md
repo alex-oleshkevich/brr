@@ -4,7 +4,7 @@
 brr [OPTIONS] <COMMAND>
 ```
 
-Every command except `brr daemon ...` starts the daemon if it is not running, then talks to it over its unix socket. `brr <command> --help` lists the flags of any command.
+Every command except `brr daemon ...` starts the daemon if it is not running, then talks to it over its unix socket. `brr --help` shows where to start; `brr <command> --help` explains every flag of a command, with its unit, default and allowed values, and shows examples.
 
 ## Global options
 
@@ -14,6 +14,7 @@ Every command except `brr daemon ...` starts the daemon if it is not running, th
 | `-q`, `--quiet` | Log less. |
 | `-v`, `--verbose` | Log more. Give it twice for trace logging. |
 | `-h`, `--help` | Print help. |
+| `-V`, `--version` | Print the version (`brr --version` only). |
 
 ## Command groups
 
@@ -55,10 +56,10 @@ Every command except `brr daemon ...` starts the daemon if it is not running, th
 
 ## Flag conventions
 
-- Each CLI call is its own client. Nothing carries over between commands, so tab commands need `--tab-id` and instance commands need the instance id.
+- Each CLI call is its own client. Nothing carries over between commands, so `--tab-id` is required on tab commands, and `--instance-id` on `brr tab open`.
 - Commands that write a file take `-o, --output <PATH>`, for example `brr tab screenshot -o page.png`. `brr shot screenshot`, `pdf` and `mhtml` require it.
 - Boolean flags are switches that also accept a value: `--full-page` or `--full-page=false`.
-- List flags are repeated: `--profile-ids a --profile-ids b`.
+- List flags are repeated: `--files a --files b`. Lists of names, ids or fixed choices also take commas: `--tags a,b`, `--types image,font`.
 - Without `--json`, a nested object prints as dotted keys (`admission.default`), and one with an id prints as that id, for example `instance` and `tab` after `brr profile launch`.
 - Some flags take JSON, for example `--settings` on `profile update` and `--selectors` on `credential create`.
 - `update` commands change only the flags you pass. `--clear-<field>` resets a field.

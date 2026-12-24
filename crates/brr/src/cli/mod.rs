@@ -18,6 +18,7 @@ mod daemon;
 mod doctor;
 mod files;
 pub mod format;
+mod help;
 mod mcp;
 mod prime;
 mod render;
@@ -46,6 +47,7 @@ const SETTINGS_GET: &str = "settings.get";
 const SETTINGS_SET: &str = "settings.set";
 const SETTINGS_SOURCES: &str = "sources";
 const DEFAULT_SOURCE: &str = "default";
+const GLOBAL_OPTIONS: &str = "Global options";
 const RESTART_REQUIRED: &str = "restart_required";
 
 const STREAM_QUERY_FIELDS: [&str; 3] = ["since", "kinds", "subject"];
@@ -77,6 +79,8 @@ pub fn command() -> Command {
 
     let root = Command::new("brr")
         .about("Install browsers, run them from profiles and track their tabs")
+        .version(env!("CARGO_PKG_VERSION"))
+        .after_help(help::START)
         .styles(format::STYLES)
         .subcommand_required(true)
         .arg_required_else_help(true)
@@ -85,7 +89,8 @@ pub fn command() -> Command {
                 .long(JSON)
                 .global(true)
                 .action(ArgAction::SetTrue)
-                .help("Print the typed output as one JSON line"),
+                .help_heading(GLOBAL_OPTIONS)
+                .help("Print the whole output as one JSON line"),
         )
         .arg(
             Arg::new(QUIET)
@@ -93,6 +98,7 @@ pub fn command() -> Command {
                 .long(QUIET)
                 .global(true)
                 .action(ArgAction::SetTrue)
+                .help_heading(GLOBAL_OPTIONS)
                 .help("Log less"),
         )
         .arg(
@@ -101,6 +107,7 @@ pub fn command() -> Command {
                 .long(VERBOSE)
                 .global(true)
                 .action(ArgAction::Count)
+                .help_heading(GLOBAL_OPTIONS)
                 .help("Log more; twice for trace"),
         )
         .subcommand(daemon::command())
@@ -115,15 +122,21 @@ pub fn command() -> Command {
         .subcommand(Command::new(VERSION).about("Print the version"));
 
     tree.children.into_iter().fold(root, |root, (name, node)| {
-        root.subcommand(node_command(name, node))
+        root.subcommand(node_command(name, name, node))
     })
 }
 
-fn node_command(name: &'static str, node: Node) -> Command {
+fn node_command(name: &'static str, path: &str, node: Node) -> Command {
     let mut command = Command::new(name);
 
+    let examples = help::examples(path);
+    if !examples.is_empty() {
+        command = command.after_help(format!("Examples:\n  {}", examples.join("\n  ")));
+    }
+
     if let Some(op) = node.op {
-        command = args::add(command.about(op.spec.summary), op.spec);
+        let about = help::about(op.spec.name).unwrap_or(op.spec.summary);
+        command = args::add(command.about(about), op.spec);
 
         if op.spec.name == EVENTS_LIST {
             command = command.arg(
@@ -144,6 +157,7 @@ fn node_command(name: &'static str, node: Node) -> Command {
         command.args_conflicts_with_subcommands(true)
     } else {
         command
+            .about(help::group(path).unwrap_or_default())
             .subcommand_required(true)
             .arg_required_else_help(true)
     };
@@ -151,7 +165,7 @@ fn node_command(name: &'static str, node: Node) -> Command {
     node.children
         .into_iter()
         .fold(command, |command, (name, node)| {
-            command.subcommand(node_command(name, node))
+            command.subcommand(node_command(name, &format!("{path} {name}"), node))
         })
 }
 
