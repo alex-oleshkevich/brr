@@ -365,48 +365,14 @@ Tab tools take optional `tab_id` (default: current Tab) and optional `client_id`
 
 **Web tools:** `web_fetch{url, mode, engines, proxy, locale, timeout, cursor, keep}`, `web_fetch_many{urls[], concurrency, mode, engines, proxy, locale, timeout}`, `web_search{query, engine, limit, recency, region, locale, proxy, engines, timeout}` (§8.6). They return one text block of YAML, not JSON, and list no output schema.
 
-### 8.4 CLI tree
+### 8.4 CLI
 
-```
-brr daemon run | start | stop | status | install | uninstall | logs
-brr mcp [--toolsets a,b]     # stdio MCP, auto-starts daemon; default toolsets from `mcp.default_toolsets` (§8.5)
-brr doctor
-brr prime                    # agent guide + what runs now; never starts the daemon
-brr skill [install [--dir <skills folder>]...]   # print or install skills/brr/SKILL.md (default ~/.claude/skills, ~/.agents/skills)
-brr version | completion <shell>
-brr build list | available [--source] | install <source> [--version|--channel] | remove <id> | detect
-brr template list | get | create | update | delete
-brr profile list | get | create <name> --template <t> [--ephemeral] | update | delete | launch <name> [--priority --admission --exclusive --display]
-brr profile reapply-template <name> [--dry-run]
-brr profile cookies export|import <name> [--format json|netscape] [-o|-i path]
-brr profile bookmarks export|import <name>
-brr profile export <name> -o file --passphrase <file> | import --file <archive> --passphrase <file>
-brr backup list | list-all | create | restore | delete
-brr login-check list | create | update | delete | run
-brr extension list | add <cws-id|amo-slug|path> | remove | update
-brr credential list | create | update | delete | import <csv>
-brr proxy list | create | update | delete | import <file> | check <id>
-brr pool list | create | update | delete
-brr instance list [--state --profile --template --end-reason --since --until] | get | stop | promote <id> --name | attach (--cdp-url|--install-name|--extension) | detach | log <id> [--max-kb] [-o file]
-brr tab list [--instance] | open | close | switch | pin | unpin
-brr client list | create | end
-brr tab <tool> --tab-id <id> [args]  # navigate, click, screenshot -o file, … (every §8.3 Tab tool)
-brr lease list | acquire | release
-brr limits get | set
-brr captcha settings get|set | solves | stats [--days] | balance [--refresh]
-brr usage history [--window 1d|7d]
-brr storage usage | backend get|set|test
-brr artifact list | get | fetch <id> -o file | delete
-brr retention get | set | sweep [--dry-run]
-brr settings get | set <key> <value>
-brr events [--follow] [--kinds] [--since]
-brr shot screenshot|pdf|mhtml|markdown|content|links <url> [T2 flags] [-o file]
-brr web fetch <url> [--mode main|full] [--engine ...] [--proxy id|off] [--locale] [--timeout] [--cursor] [--keep]
-brr web fetch-many <urls...> [--concurrency]
-brr web search <query> [--engine google|duckduckgo|brave] [--limit] [--recency day|week|month|year] [--region xx]
-brr mcp-tools                # every MCP tool with its toolset and whether it is enabled
-brr mcp-call list [--tool --client-id --ok --since --until] | get <id>
-```
+The commands come from the operation registry (§8.1), so this document does not list them: `brr <command> --help` explains every option, and [the CLI reference](../reference/cli.md) lists the groups. A command or option without help text, or an example that does not parse, fails the tests.
+
+These commands are not operations: `brr daemon run | start | stop | status | install | uninstall | logs`, `brr mcp` (stdio MCP, starts the daemon if needed; default toolsets from `mcp.default_toolsets`, §8.5), `brr doctor`, `brr prime` (agent guide and what runs now; never starts the daemon), `brr skill` (prints the skill; `install` writes it to `~/.claude/skills` and `~/.agents/skills`, or to each `--dir`) and `brr version`.
+
+A CLI call is its own Client and has no current Tab, so `--tab-id` is required on Tab commands and `--instance-id` on `brr tab open`.
+
 `tab.take_over`, `tab.hand_back` and `tab.human_done` belong to the web UI (REST with a UI Client; any other Client gets `InvalidArgument` on `client`): they have no CLI command and no MCP tool.
 
 Output is human-readable by default; `--json` prints the operation's typed output. Exit codes come from §14.
