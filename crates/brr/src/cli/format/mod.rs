@@ -73,7 +73,7 @@ pub fn data(text: &str) -> io::Result<()> {
     write_stdout(&format!("{text}{newline}"))
 }
 
-pub fn record(fields: &[(&str, String)]) -> io::Result<()> {
+pub fn record(fields: &[(String, String)]) -> io::Result<()> {
     write_stdout(&render_record(fields))
 }
 
@@ -176,7 +176,7 @@ pub(crate) fn render_list(groups: &[Group], styled: bool) -> String {
     out
 }
 
-fn render_record(fields: &[(&str, String)]) -> String {
+fn render_record(fields: &[(String, String)]) -> String {
     let fields: Vec<(String, String)> = fields
         .iter()
         .map(|(key, value)| (clean(key, MAX_CELL_CHARS), clean(value, MAX_CELL_CHARS)))

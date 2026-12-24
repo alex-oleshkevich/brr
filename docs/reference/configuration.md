@@ -11,7 +11,7 @@ Each setting has a key of the form `section.key`. brr reads it from three places
 ## Reading and changing settings
 
 ```sh
-brr settings get                        # every setting and where its value came from
+brr settings get                        # every setting; (file) or (env) marks a value that is not the default
 brr settings set idle.tab_min 20        # writes config.toml
 brr settings set sandbox.memory_mb 4096 sandbox.cpus 4
 brr settings set idle.tab_min null      # back to the default

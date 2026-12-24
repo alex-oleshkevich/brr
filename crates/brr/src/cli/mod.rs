@@ -42,7 +42,10 @@ const CLIENT_END: &str = "client.end";
 const REAPPLY_TEMPLATE: &str = "profile.reapply_template";
 const TEMPLATE_DELETE: &str = "template.delete";
 const DRY_RUN: &str = "dry_run";
+const SETTINGS_GET: &str = "settings.get";
 const SETTINGS_SET: &str = "settings.set";
+const SETTINGS_SOURCES: &str = "sources";
+const DEFAULT_SOURCE: &str = "default";
 const RESTART_REQUIRED: &str = "restart_required";
 
 const STREAM_QUERY_FIELDS: [&str; 3] = ["since", "kinds", "subject"];
@@ -224,11 +227,18 @@ async fn run_op(
         return Ok(format::status(verb, &text)?);
     }
     if !json && spec.name == SETTINGS_SET {
-        let changed = changed_settings(&input, &output);
-        let fields: Vec<(&str, String)> = changed
-            .iter()
-            .map(|(key, value)| (key.as_str(), value.clone()))
-            .collect();
+        return Ok(format::record(&settings_fields(&input, &output))?);
+    }
+    if !json && spec.name == SETTINGS_GET {
+        let sources = &output[SETTINGS_SOURCES];
+        let mut fields = settings_fields(sources, &output);
+        for (key, value) in &mut fields {
+            if let Some(source) = sources[key.as_str()].as_str()
+                && source != DEFAULT_SOURCE
+            {
+                value.push_str(&format!(" ({source})"));
+            }
+        }
 
         return Ok(format::record(&fields)?);
     }
@@ -260,16 +270,16 @@ fn summary(op: &str, input: &Value, output: &Value) -> Option<(&'static str, Str
     }
 }
 
-// The keys the command set with their new values, not the whole settings object.
-fn changed_settings(input: &Value, output: &Value) -> Vec<(String, String)> {
+// One line per key of `keyed`, spelled as `settings set` takes it.
+fn settings_fields(keyed: &Value, output: &Value) -> Vec<(String, String)> {
     let text = |value: &Value| match value {
         Value::String(text) => text.clone(),
         other => other.to_string(),
     };
-    let mut fields: Vec<(String, String)> = input
+    let mut fields: Vec<(String, String)> = keyed
         .as_object()
         .into_iter()
-        .flat_map(|changes| changes.keys())
+        .flat_map(|settings| settings.keys())
         .map(|key| {
             let pointer = format!("/settings/{}", key.replace('.', "/"));
 

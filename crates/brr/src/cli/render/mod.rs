@@ -16,20 +16,21 @@ use super::{
 mod tests;
 
 const NEXT_CURSOR: &str = "next_cursor";
-const NAME_FIELDS: [&str; 3] = ["name", "id", "seq"];
-// The id is a column only beside a name; without one it already names the row.
+const NAME_FIELDS: [&str; 4] = ["name", "id", "seq", "version"];
 const ID_FIELD: &str = "id";
-const CELL_FIELDS: [&str; 7] = ["id", "engine", "state", "kind", "source", "version", "url"];
+const CELL_FIELDS: [&str; 8] = [
+    "id", "engine", "state", "kind", "source", "version", "channel", "url",
+];
 const EMPTY_PREFIX: &str = "No";
 const MIME_FIELD: &str = "mime";
 const TEXT_MIMES: [&str; 2] = ["text/", "application/json"];
 
-pub enum Plan<'a> {
+pub enum Plan {
     List {
         group: Group,
         next_cursor: Option<String>,
     },
-    Record(Vec<(&'a str, String)>),
+    Record(Vec<(String, String)>),
     Text(String),
 }
 
@@ -163,7 +164,7 @@ fn print(value: &Value, json: bool) -> std::io::Result<()> {
     }
 }
 
-pub fn plan(value: &Value) -> Plan<'_> {
+pub fn plan(value: &Value) -> Plan {
     let Some(object) = value.as_object() else {
         return Plan::Text(text(value));
     };
@@ -176,13 +177,27 @@ pub fn plan(value: &Value) -> Plan<'_> {
                 .and_then(Value::as_str)
                 .map(str::to_string),
         },
-        None => Plan::Record(
-            object
-                .iter()
-                .map(|(key, value)| (key.as_str(), text(value)))
-                .collect(),
-        ),
+        None => Plan::Record(record_fields("", object)),
     }
+}
+
+// A nested thing with an id is shown by it, the id being what the next command takes; other
+// nested objects become dotted keys.
+fn record_fields(prefix: &str, object: &Map<String, Value>) -> Vec<(String, String)> {
+    object
+        .iter()
+        .flat_map(|(key, value)| {
+            let key = format!("{prefix}{key}");
+
+            match value.as_object().filter(|nested| !nested.is_empty()) {
+                None => vec![(key, text(value))],
+                Some(nested) => match nested.get(ID_FIELD) {
+                    Some(id) => vec![(key, text(id))],
+                    None => record_fields(&format!("{key}."), nested),
+                },
+            }
+        })
+        .collect()
 }
 
 // A list output is one array field, optionally with the page cursor beside it.
@@ -197,13 +212,15 @@ fn list_field(object: &Map<String, Value>) -> Option<(&str, &[Value])> {
 }
 
 fn group(field: &str, items: &[Value]) -> Group {
+    let name_field = |item: &Value| {
+        NAME_FIELDS
+            .into_iter()
+            .find(|name| item.get(name).is_some_and(|value| !value.is_null()))
+    };
+    // The field that names the row is not repeated as a cell.
     let cell = |item: &Value, name: &str| {
-        let named = item
-            .get(NAME_FIELDS[0])
-            .is_some_and(|value| !value.is_null());
-
         item.get(name)
-            .filter(|value| !value.is_null() && (name != ID_FIELD || named))
+            .filter(|value| !value.is_null() && name_field(item) != Some(name))
             .map(text)
     };
     let columns: BTreeSet<usize> = items
@@ -218,10 +235,7 @@ fn group(field: &str, items: &[Value]) -> Group {
         .collect();
 
     items.iter().fold(Group::new(field), |group, item| {
-        let name = NAME_FIELDS
-            .iter()
-            .find_map(|name| item.get(name).filter(|value| !value.is_null()))
-            .map_or_else(|| text(item), text);
+        let name = name_field(item).map_or_else(|| text(item), |name| text(&item[name]));
         let cells: Vec<String> = columns
             .iter()
             .map(|column| cell(item, CELL_FIELDS[*column]).unwrap_or_default())

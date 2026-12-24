@@ -59,6 +59,7 @@ Every command except `brr daemon ...` starts the daemon if it is not running, th
 - Commands that write a file take `-o, --output <PATH>`, for example `brr tab screenshot -o page.png`. `brr shot screenshot`, `pdf` and `mhtml` require it.
 - Boolean flags are switches that also accept a value: `--full-page` or `--full-page=false`.
 - List flags are repeated: `--profile-ids a --profile-ids b`.
+- Without `--json`, a nested object prints as dotted keys (`admission.default`), and one with an id prints as that id, for example `instance` and `tab` after `brr profile launch`.
 - Some flags take JSON, for example `--settings` on `profile update` and `--selectors` on `credential create`.
 - `update` commands change only the flags you pass. `--clear-<field>` resets a field.
 - A positional `<profile>` or `<host>` accepts a name or an id.

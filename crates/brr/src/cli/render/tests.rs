@@ -18,6 +18,43 @@ fn hostile_names_lose_their_escape_sequences() {
     assert!(!render_list(&[group], false).contains('\u{1b}'));
 }
 
+#[test]
+fn a_nested_thing_shows_its_id_and_other_objects_dotted_keys() {
+    let value = json!({
+        "tab": {"id": "t1", "url": "https://x"},
+        "adaptive": {"reserve_mb": {"camoufox": 600}},
+        "tags": {}
+    });
+    let Plan::Record(mut fields) = plan(&value) else {
+        panic!("expected a record");
+    };
+    fields.sort();
+
+    let expected = [
+        ("adaptive.reserve_mb.camoufox", "600"),
+        ("tab", "t1"),
+        ("tags", "{}"),
+    ];
+    assert_eq!(
+        fields,
+        expected.map(|(key, value)| (key.to_string(), value.to_string()))
+    );
+}
+
+#[test]
+fn a_version_names_its_row_and_keeps_its_channel() {
+    let value = json!({"available": [{"version": "159.0", "source": "cft", "channel": "beta"}]});
+    let Plan::List { group, .. } = plan(&value) else {
+        panic!("expected a list");
+    };
+    let rendered = render_list(&[group], false);
+
+    assert_eq!(
+        rendered.split_whitespace().collect::<Vec<_>>(),
+        ["available:", "159.0", "cft", "beta"]
+    );
+}
+
 fn data_field(base64: bool) -> OutputFile {
     OutputFile {
         field: "data".to_string(),
