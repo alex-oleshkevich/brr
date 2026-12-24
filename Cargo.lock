@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "brr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -656,7 +656,7 @@ dependencies = [
 
 [[package]]
 name = "brr-bitwarden"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes 0.9.4",
  "argon2",
@@ -680,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "brr-builds"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "brr-core",
@@ -698,7 +698,7 @@ dependencies = [
 
 [[package]]
 name = "brr-camoufox"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "brr-core",
  "maxminddb",
@@ -715,7 +715,7 @@ dependencies = [
 
 [[package]]
 name = "brr-captcha"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -731,7 +731,7 @@ dependencies = [
 
 [[package]]
 name = "brr-cdp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "brr-core",
@@ -749,7 +749,7 @@ dependencies = [
 
 [[package]]
 name = "brr-content"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "adblock",
  "axum",
@@ -764,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "brr-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -784,7 +784,7 @@ dependencies = [
 
 [[package]]
 name = "brr-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -830,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "brr-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes 0.9.4",
  "base64 0.23.1",
@@ -858,7 +858,7 @@ dependencies = [
 
 [[package]]
 name = "brr-juggler"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "brr-core",
  "brr-proto",
@@ -872,7 +872,7 @@ dependencies = [
 
 [[package]]
 name = "brr-netproxy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "brr-core",
@@ -888,7 +888,7 @@ dependencies = [
 
 [[package]]
 name = "brr-proto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "brr-core",
  "bytes",
@@ -903,7 +903,7 @@ dependencies = [
 
 [[package]]
 name = "brr-storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "brr-core",
  "bytes",
@@ -918,7 +918,7 @@ dependencies = [
 
 [[package]]
 name = "brr-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "brr-core",
  "rusqlite",
@@ -933,7 +933,7 @@ dependencies = [
 
 [[package]]
 name = "brr-vault"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "age",
  "brr-core",
