@@ -50,3 +50,63 @@ test('the standalone viewer shows the tab alone, without the app navigation', as
   await axe(page);
   expect(pageErrors).toEqual([]);
 });
+
+test('the live view uses the available width on a desktop', async ({ page }) => {
+  const { instanceId, tabId } = seed();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(`/browsers/${instanceId}?tab=${tabId}`);
+  await ready(page);
+
+  await expect(page.getByRole('button', { name: 'Run details', exact: true })).toBeVisible();
+  const frame = page.locator('#live-view .frame');
+  await expect(frame).toBeVisible();
+  expect((await frame.boundingBox())?.width).toBeGreaterThan(1400);
+});
+
+test.describe('mobile live view', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('a drag scrolls the page and the text field sends mobile typing', async ({ page }) => {
+    const sent: string[] = [];
+    page.on('websocket', (ws) => ws.on('framesent', (frame) => {
+      if (typeof frame.payload === 'string') sent.push(frame.payload);
+    }));
+
+    const { instanceId, tabId } = seed();
+    await page.goto(`/browsers/${instanceId}?tab=${tabId}`);
+    await ready(page);
+    await page.getByRole('button', { name: 'Take control' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Take control' }).click();
+
+    const frame = page.getByRole('application', { name: 'Live view' });
+    const image = page.getByRole('img', { name: /^Live view of/ });
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    expect((await frame.boundingBox())?.width).toBeGreaterThan(340);
+
+    await page.evaluate(() => {
+      HTMLElement.prototype.setPointerCapture = () => {};
+      HTMLElement.prototype.hasPointerCapture = () => false;
+    });
+    const box = await frame.boundingBox();
+    if (!box) throw new Error('live view has no bounds');
+    const pointer = { pointerType: 'touch', pointerId: 1, clientX: box.x + 100, clientY: box.y + 100 };
+    await frame.dispatchEvent('pointerdown', pointer);
+    await frame.dispatchEvent('pointermove', { ...pointer, clientY: pointer.clientY - 30 });
+    await frame.dispatchEvent('pointerup', { ...pointer, clientY: pointer.clientY - 30 });
+    await expect.poll(() => sent.some((message) => message.includes('"event":"wheel"'))).toBe(true);
+    expect(sent.some((message) => message.includes('"event":"down"'))).toBe(false);
+
+    await page.getByRole('textbox', { name: 'Type into the page', exact: true }).fill('mobile typing');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect.poll(() => sent.some((message) => message.includes('"type":"text","text":"mobile typing"'))).toBe(true);
+    await expect(page.getByRole('textbox', { name: 'Type into the page', exact: true })).toBeEmpty();
+
+    await page.getByRole('button', { name: 'Zoom 2×' }).click();
+    await expect.poll(() => frame.evaluate((view) => view.scrollWidth > view.clientWidth)).toBe(true);
+    await frame.dispatchEvent('pointerdown', pointer);
+    await frame.dispatchEvent('pointermove', { ...pointer, clientX: pointer.clientX - 30 });
+    await frame.dispatchEvent('pointerup', { ...pointer, clientX: pointer.clientX - 30 });
+    await expect.poll(() => frame.evaluate((view) => view.scrollLeft)).toBeGreaterThan(0);
+  });
+});

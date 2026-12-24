@@ -3,6 +3,7 @@
   import { session } from '$lib/api/session';
   import Button from '$lib/ui/Button.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
+  import Input from '$lib/ui/Input.svelte';
   import Skeleton from '$lib/ui/Skeleton.svelte';
   import PageDialog, { type PageDialogState } from './PageDialog.svelte';
   import {
@@ -32,6 +33,7 @@
   const RETRY_DELAYS_MS = [1000, 2000, 4000, 4000, 4000];
   const MULTI_CLICK_MS = 500;
   const MULTI_CLICK_PX = 5;
+  const TOUCH_DRAG_PX = 8;
   const DEFAULT_ASPECT = 16 / 9;
 
   let errorMessage = $state('');
@@ -40,6 +42,9 @@
   let aspect = $state(DEFAULT_ASPECT);
   let dialog = $state<PageDialogState | null>(null);
   let attempt = $state(0);
+  let mobileText = $state('');
+  let zoomed = $state(false);
+  let textTabId = '';
 
   let moveRaf = 0;
   let socket: WebSocket | null = null;
@@ -155,6 +160,11 @@
     ws?.close();
   }
 
+  $effect(() => {
+    if (tabId !== textTabId) mobileText = '';
+    textTabId = tabId;
+  });
+
   // A new Tab or a retry starts a clean connection.
   $effect(() => {
     void tabId;
@@ -163,6 +173,7 @@
     src = '';
     dialog = null;
     notice = '';
+    zoomed = false;
     serverError = '';
     retries = 0;
     connect();
@@ -183,6 +194,8 @@
 
   let lastMove: { x: number; y: number; mods: number } | null = null;
   let lastDown = { at: 0, x: 0, y: 0, button: -1, count: 0 };
+  let touchStart: { x: number; y: number } | null = null;
+  let touchDragged = false;
 
   const natural = () => (img && img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : null);
 
@@ -208,6 +221,11 @@
 
     e.preventDefault();
     region?.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'touch') {
+      touchStart = { x: e.clientX, y: e.clientY };
+      touchDragged = false;
+      return;
+    }
     sink?.focus();
     send({ type: 'mouse', event: 'down', ...at, button: mouseButton(e.button), click_count: clickCount(e), modifiers: modifiers(e), delta_x: 0, delta_y: 0 });
   }
@@ -217,6 +235,14 @@
     if (!at) return;
 
     if (region?.hasPointerCapture(e.pointerId)) region.releasePointerCapture(e.pointerId);
+    if (e.pointerType === 'touch') {
+      if (touchStart && !touchDragged) {
+        send({ type: 'mouse', event: 'down', ...at, button: 'left', click_count: 1, modifiers: 0, delta_x: 0, delta_y: 0 });
+        send({ type: 'mouse', event: 'up', ...at, button: 'left', click_count: 1, modifiers: 0, delta_x: 0, delta_y: 0 });
+      }
+      touchStart = null;
+      return;
+    }
     send({ type: 'mouse', event: 'up', ...at, button: mouseButton(e.button), click_count: lastDown.count, modifiers: modifiers(e), delta_x: 0, delta_y: 0 });
   }
 
@@ -224,6 +250,17 @@
     const at = point(e);
     if (!at) return;
 
+    if (e.pointerType === 'touch') {
+      if (!touchStart) return;
+      const deltaX = touchStart.x - e.clientX;
+      const deltaY = touchStart.y - e.clientY;
+      if (!touchDragged && Math.hypot(deltaX, deltaY) < TOUCH_DRAG_PX) return;
+      touchDragged = true;
+      touchStart = { x: e.clientX, y: e.clientY };
+      if (zoomed) region?.scrollBy(deltaX, deltaY);
+      else send({ type: 'mouse', event: 'wheel', ...at, button: 'none', click_count: 0, modifiers: 0, delta_x: deltaX, delta_y: deltaY });
+      return;
+    }
     lastMove = { ...at, mods: modifiers(e) };
     if (moveRaf) return;
     moveRaf = requestAnimationFrame(() => {
@@ -297,6 +334,12 @@
     send({ ...base, event: 'up' });
   }
 
+  function sendMobileText() {
+    if (!mobileText || socket?.readyState !== WebSocket.OPEN) return;
+    send({ type: 'text', text: mobileText });
+    mobileText = '';
+  }
+
   function answerDialog(accept: boolean, promptText?: string) {
     send({ type: 'dialog_answer', accept, ...(promptText === undefined ? {} : { prompt_text: promptText }) });
   }
@@ -315,6 +358,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
       class="frame"
+      class:zoomed
       style:--aspect={aspect}
       bind:this={region}
       role={interactive ? 'application' : undefined}
@@ -322,6 +366,7 @@
       onpointerdown={interactive ? pointerdown : undefined}
       onpointerup={interactive ? pointerup : undefined}
       onpointermove={interactive ? pointermove : undefined}
+      onpointercancel={interactive ? () => (touchStart = null) : undefined}
       oncontextmenu={interactive ? (e) => e.preventDefault() : undefined}
     >
       {#if src}
@@ -350,8 +395,13 @@
     </div>
 
     {#if interactive}
+      <form class="mobile-text" onsubmit={(e) => (e.preventDefault(), sendMobileText())}>
+        <Input label="Type into the page" hideLabel placeholder="Type into the page" autocomplete="off" bind:value={mobileText} />
+        <Button type="submit" size="sm" disabled={!mobileText}>Send</Button>
+      </form>
       <div class="hint-row">
         <p class="hint" id={hintId}>Tab moves focus out of the live view. Use Send Tab to press Tab in the page.</p>
+        <div class="mobile-zoom"><Button variant="ghost" size="sm" aria-pressed={zoomed} onclick={() => (zoomed = !zoomed)}>{zoomed ? 'Fit' : 'Zoom 2×'}</Button></div>
         <Button variant="ghost" size="sm" onclick={sendTab}>Send Tab</Button>
       </div>
     {:else}
@@ -374,22 +424,49 @@
     position: relative;
     /* Sized from the frame's own shape, so no bars surround the picture (a click in a bar would
        land on the page's edge). */
-    width: min(100%, calc(70vh * var(--aspect)));
+    width: 100%;
     aspect-ratio: var(--aspect);
     margin-inline: auto;
     overflow: hidden;
     background: var(--surface-sunken);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    /* The frame is a picture of someone else's page: no selection, no drag, no touch scrolling. */
+    /* Touch gestures go to the remote page rather than scrolling the viewer. */
     user-select: none;
     touch-action: none;
   }
 
   .fill .frame {
-    width: min(100%, calc((100vh - 4rem) * var(--aspect)));
     border: 0;
     border-radius: 0;
+  }
+
+  .zoomed img {
+    width: 200%;
+    height: 200%;
+  }
+
+  .mobile-text,
+  .mobile-zoom {
+    display: none;
+  }
+
+  @media (pointer: coarse) {
+    .mobile-zoom {
+      display: block;
+    }
+
+    .mobile-text {
+      display: flex;
+      align-items: end;
+      gap: var(--space-2);
+      padding-inline: var(--space-3);
+    }
+
+    .mobile-text :global(.field) {
+      flex: 1;
+      min-width: 0;
+    }
   }
 
   .frame:focus-within {
@@ -427,6 +504,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
+    padding-inline: var(--space-3);
   }
 
   .hint {
@@ -437,6 +515,7 @@
 
   .notice {
     color: var(--warning);
+    padding-inline: var(--space-3);
   }
 
   /* Always mounted, so a screen reader announces text that arrives later. */

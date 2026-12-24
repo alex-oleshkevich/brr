@@ -322,6 +322,7 @@ test('the browser detail Browser log row opens the log viewer', async ({ page, p
   await page.goto(`/browsers/${instanceId}`);
   await ready(page);
 
+  await page.getByRole('button', { name: 'Run details', exact: true }).click();
   await page.getByRole('region', { name: 'Run details' }).getByRole('link', { name: /\.log$/ }).click();
   await expect(page).toHaveURL(new RegExp(`/health\\?log=${instanceId}#logs$`));
   await expect(page.getByRole('combobox', { name: 'Log' })).toHaveValue(instanceId);

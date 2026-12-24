@@ -64,7 +64,7 @@
   let stopOpen = $state(false);
   let connecting = $state(false);
   let newTab = $state(false);
-  let sideOpen = $state(true);
+  let sideOpen = $state(false);
 
   // Events that arrive while the history request is in flight are kept and merged in.
   $effect(() => {

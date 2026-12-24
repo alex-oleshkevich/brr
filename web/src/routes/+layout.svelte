@@ -63,7 +63,7 @@
 {#if login}
   <main id="main">{@render children()}</main>
 {:else if bare}
-  <main id="main">
+  <main id="main" class="bare-view">
     {#if status === 'ready'}
       {@render children()}
     {:else if status === 'failed'}
@@ -104,7 +104,7 @@
       </div>
     {/if}
 
-    <main id="main" tabindex="-1">
+    <main id="main" class:theater={page.route.id === '/browsers/[id]'} tabindex="-1">
       {#if status === 'ready'}
         {@render children()}
       {:else if status === 'failed'}
@@ -171,6 +171,15 @@
   main {
     max-width: var(--content-max);
     padding: var(--space-6) var(--gutter) var(--space-16);
+  }
+
+  main.theater,
+  main.bare-view {
+    max-width: none;
+  }
+
+  main.bare-view {
+    padding: 0;
   }
 
   main:focus {

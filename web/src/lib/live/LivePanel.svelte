@@ -168,7 +168,7 @@
   }
 </script>
 
-<Card title="Live view" id="live-view">
+<Card title="Live view" id="live-view" flush>
   {#snippet actions()}
     {#if tab && tab.state !== 'closed'}
       {#if isAwaiting}
@@ -182,35 +182,37 @@
     {/if}
   {/snippet}
 
-  {#if isAwaiting}
-    <p class="banner" role="status">
-      <Icon name="alert" />
-      <span>
-        <strong>{agent}</strong> needs you to {need} on <strong>{host}</strong>. Do it below, then click Done.
-        {#if left}<span class="left">{left}</span>{/if}
-      </span>
-    </p>
-  {/if}
+  <div class="panel-content">
+    {#if isAwaiting}
+      <p class="banner" role="status">
+        <Icon name="alert" />
+        <span>
+          <strong>{agent}</strong> needs you to {need} on <strong>{host}</strong>. Do it below, then click Done.
+          {#if left}<span class="left">{left}</span>{/if}
+        </span>
+      </p>
+    {/if}
 
-  {#if tab && tab.state !== 'closed'}
-    <div class="controls">
-      <BrowserBar tabId={tab.id} url={tab.url} enabled={interactive} />
-      <SendLogin tabId={tab.id} instanceId={tab.instance_id} url={tab.url} enabled={interactive} />
-      <Button icon="external" onclick={openStandalone}>Open in new tab</Button>
-    </div>
-  {/if}
+    {#if tab && tab.state !== 'closed'}
+      <div class="controls">
+        <BrowserBar tabId={tab.id} url={tab.url} enabled={interactive} />
+        <SendLogin tabId={tab.id} instanceId={tab.instance_id} url={tab.url} enabled={interactive} />
+        <Button icon="external" onclick={openStandalone}>Open in new tab</Button>
+      </div>
+    {/if}
 
-  {#if tab}
-    <div class="head">
-      <span class="name truncate" {title}>{title}</span>
-      <!-- The banner already says why it waits. -->
-      {#if !isAwaiting}<StateBadge kind="tab" state={tab.state} />{/if}
-      <span class="mode">
-        <span class="held">{holder}</span>
-        {#if status === 'live'}<StatusDot tone="success" label="Live" />{/if}
-      </span>
-    </div>
-  {/if}
+    {#if tab}
+      <div class="head">
+        <span class="name truncate" {title}>{title}</span>
+        <!-- The banner already says why it waits. -->
+        {#if !isAwaiting}<StateBadge kind="tab" state={tab.state} />{/if}
+        <span class="mode">
+          <span class="held">{holder}</span>
+          {#if status === 'live'}<StatusDot tone="success" label="Live" />{/if}
+        </span>
+      </div>
+    {/if}
+  </div>
 
   {#if loading}
     <div class="loading" aria-busy="true"><Skeleton height="100%" radius="var(--radius-lg)" /></div>
@@ -221,7 +223,7 @@
   {:else if tabId}
     <LiveView {tabId} {interactive} {title} {focused} bind:status />
     {#if mine && !tookOver && !isAwaiting}
-      <p class="control-note">You're in control. Release so agents can use this browser.</p>
+      <p class="control-note panel-content">You're in control. Release so agents can use this browser.</p>
     {/if}
   {:else}
     <EmptyState title="No tab to show" description="Open a tab in this browser to watch it here." />
@@ -229,6 +231,10 @@
 </Card>
 
 <style>
+  .panel-content {
+    padding: var(--space-4) var(--space-5);
+  }
+
   :global(#live-view) {
     scroll-margin-top: calc(var(--topbar-h) + var(--space-4));
   }
