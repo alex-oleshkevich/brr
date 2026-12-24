@@ -61,7 +61,7 @@ flowchart LR
 Sidebar: 8 items in 2 groups, plus a **Settings** button at the sidebar foot that opens the
 Settings dialog over the current page. The top bar keeps the capacity pill, theme toggle and
 notification bell; the bell's links point at the new routes. The sidebar still collapses below
-1024 px. `/design` stays a dev-only route outside the nav.
+1024 px.
 
 | Group | Item | Route | Replaces |
 |---|---|---|---|

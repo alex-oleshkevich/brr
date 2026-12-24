@@ -61,8 +61,6 @@
   };
 
   export type IconName = keyof typeof paths;
-
-  export const iconNames = Object.keys(paths) as IconName[];
 </script>
 
 <script lang="ts">

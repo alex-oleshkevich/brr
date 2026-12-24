@@ -37,8 +37,6 @@ const tones: Record<StateKind, Record<string, Tone>> = {
 export const ACTIVE_STATES = ['queued', 'starting', 'running', 'idle', 'reaping', 'stopping', 'killed', 'crashed', 'attaching', 'attached'];
 export const ENDED_STATES = ['stopped', 'failed', 'detached', 'lost'];
 
-export const knownStates = (kind: StateKind): string[] => Object.keys(tones[kind]);
-
 export function stateTone(kind: StateKind, state: string): Tone {
   return tones[kind][state] ?? 'neutral';
 }
