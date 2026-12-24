@@ -114,7 +114,7 @@ History › Agent calls
 2. Validate `url` (same schemes as `CaptureParams`), `timeout`.
 3. Resolve and validate the `fetch` Profile (`fetch.profile`): must be Ephemeral and its captcha policy `off`, else `InvalidArgument{fetch.profile}` naming what to change. Created on demand from `fingerprint-chromium-headless` (see 8.6).
 4. Resolve the proxy: `proxy` param (proxy id, pool id, or `off`) > `fetch.proxy`. `Auto` = a random healthy proxy, else direct.
-5. Deadline `D = now + timeout` (ms; default `fetch.timeout_s`). For each source in `engines` (param or `fetch.engines`) while before `D`:
+5. Deadline `D = now + timeout` (ms; default `fetch.timeout_s`). For each source in `engines` (param, or `fetch.engines` with the browser `services/web/sites.rs` remembers for the host first) while before `D`:
    1. Newest `Installed`/`Registered` Build of that source; for `System` the one whose name contains `chrome` first. None → attempt `skipped{not_installed}`.
    2. Attempt deadline `A = min(D, now + fetch.attempt_timeout_s)`. Everything below runs under `A`, Admission included.
    3. Clone the Profile; set `settings.build = BuildId`, `settings.proxy`, `settings.locale` (param). `launch` with `on_created` (8.7): the Instance id is stored in the attempt's `Session` the moment the Instance row exists, so expiry while queued or starting stops it (`EndReason::Cancel`). The Instance's first Tab is the work Tab (no extra context). Lease to the caller.

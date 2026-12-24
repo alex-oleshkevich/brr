@@ -15,6 +15,7 @@ use brr_engine::{
     page::{ClickOptions, MouseButton, Page, Target, WaitCondition},
 };
 use brr_store::{artifact, build, instance, pool, profile, proxy};
+use reqwest::Url;
 use serde_json::Value;
 use tokio::{
     sync::{
@@ -152,6 +153,7 @@ struct Chain<'a> {
     proxy: Option<ProxyChoice>,
     req: Request,
     engines: Vec<BuildSource>,
+    host: String,
     timeout: Duration,
 }
 
@@ -175,10 +177,15 @@ pub async fn run(app: &Arc<App>, client: &CallClient, req: Request) -> Result<Wo
     if !(1..=MAX_TIMEOUT_MS).contains(&timeout_ms) {
         return Err(invalid(TIMEOUT_FIELD, TIMEOUT_HELP));
     }
-    let engines = req
-        .engines
-        .clone()
-        .unwrap_or_else(|| settings.fetch.engines.clone());
+    let host = Url::parse(&req.url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .unwrap_or_default();
+    let engines = req.engines.clone().unwrap_or_else(|| {
+        app.web
+            .sites
+            .order(&host, settings.fetch.engines.clone(), Instant::now())
+    });
     if engines.is_empty() {
         return Err(invalid(ENGINES_FIELD, ENGINES_HELP));
     }
@@ -194,6 +201,7 @@ pub async fn run(app: &Arc<App>, client: &CallClient, req: Request) -> Result<Wo
         proxy,
         req,
         engines,
+        host,
         timeout: Duration::from_millis(timeout_ms),
     };
 
@@ -238,6 +246,16 @@ impl Chain<'_> {
 
             let result = match landed {
                 Ok(landed) => {
+                    let another_failed = attempts
+                        .iter()
+                        .any(|attempt| !matches!(attempt.result, AttemptOutcome::Skipped { .. }));
+                    if another_failed {
+                        self.app
+                            .web
+                            .sites
+                            .remember(&self.host, source, Instant::now());
+                    }
+
                     attempts.push(Attempt {
                         engine: source,
                         result: AttemptOutcome::Ok,

@@ -410,7 +410,7 @@ export const SECTION_FIELDS: Record<SettingsSectionId, SectionDef> = {
       {
         title: 'Web fetch',
         fields: [
-          { key: 'fetch.engines', label: 'Browser order', kind: 'custom', hint: 'Tried in this order. One that is not installed is skipped.', check: (v) => ((v as string[]).length ? null : 'Name at least one browser.') },
+          { key: 'fetch.engines', label: 'Browser order', kind: 'custom', hint: 'Tried in this order. One that is not installed is skipped. When a site blocks one browser and another gets through, that one goes first on the site for a day.', check: (v) => ((v as string[]).length ? null : 'Name at least one browser.') },
           {
             key: 'fetch.proxy',
             label: 'Proxy',

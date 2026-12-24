@@ -44,7 +44,7 @@ Plan: [2026-11-20-web-fetch-search-mcp-log.md](2026-11-20-web-fetch-search-mcp-l
 - `brr-store`: `mcp_call` repository and migration `0010_mcp_calls.sql`.
 - `brr-engine`: `Page::main_response` (main-frame navigation status) and `Page::snapshot_main` (main-content ARIA tree); `LaunchSpec.fingerprint_seed`.
 - `brr-daemon`:
-  - `services/web/`: `chain` (browser order, escalation, captcha, proxy), `fetch`, `search`, `serp`, `cache` (cursor paging), `pdf`.
+  - `services/web/`: `chain` (browser order, escalation, captcha, proxy), `fetch`, `search`, `serp`, `cache` (cursor paging), `sites` (which browser got through on a host), `pdf`.
   - `services/mcp_log/`: sanitize, bound, queue and writer.
   - `ops/web.rs`, `ops/mcp_tools.rs`, `ops/mcp_calls.rs`.
   - Seams: `LaunchRequest.on_created`, `captcha::solve_now` policy override, `Ctx.via`, the dispatch gate for `mcp.disabled_tools`, retention rule `McpCallsAge`.
