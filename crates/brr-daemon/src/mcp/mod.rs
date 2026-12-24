@@ -15,9 +15,11 @@ use brr_core::{ClientId, ClientKind, Error, Toolset, Via, web::text_render};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
     model::{
-        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, JsonObject,
-        ListToolsResult, PaginatedRequestParams, ResourceContents, ServerCapabilities,
-        ServerConfig, Tool, ToolAnnotations,
+        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock,
+        GetSkillRequestParams, GetSkillResult, JsonObject, ListResourcesResult, ListSkillsResult,
+        ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse,
+        ReadResourceResult, ResourceContents, ServerCapabilities, ServerConfig, Tool,
+        ToolAnnotations,
     },
     service::RequestContext,
     transport::streamable_http_server::{
@@ -49,8 +51,10 @@ const PDF_MIME: &str = "application/pdf";
 const PDF_URI: &str = "brr://capture.pdf";
 
 mod forward;
+mod skill;
 
 pub use forward::{Ensure, Forwarder};
+pub use skill::SKILL_MD;
 
 #[cfg(test)]
 mod tests;
@@ -197,7 +201,12 @@ impl McpServer {
 
 impl ServerHandler for McpServer {
     fn get_info(&self) -> ServerConfig {
-        let mut config = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
+        let capabilities = ServerCapabilities::builder()
+            .enable_tools()
+            .enable_resources()
+            .enable_skills()
+            .build();
+        let mut config = ServerConfig::new(capabilities).with_instructions(skill::INSTRUCTIONS);
         config.server_info.name = SERVER_NAME.to_string();
         config.server_info.version = env!("CARGO_PKG_VERSION").to_string();
 
@@ -246,6 +255,52 @@ impl ServerHandler for McpServer {
         };
 
         Ok(result.into())
+    }
+
+    async fn list_skills(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListSkillsResult, ErrorData> {
+        Ok(ListSkillsResult::with_all_items(vec![skill::skill()]))
+    }
+
+    async fn get_skill(
+        &self,
+        request: GetSkillRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetSkillResult, ErrorData> {
+        if request.uri != skill::SKILL_URI {
+            return Err(ErrorData::invalid_params(
+                format!("no skill at `{}`", request.uri),
+                None,
+            ));
+        }
+
+        Ok(GetSkillResult::new(skill::skill()))
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        Ok(ListResourcesResult::with_all_items(vec![skill::resource()]))
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        if request.uri != skill::SKILL_URI {
+            return Err(ErrorData::resource_not_found(
+                format!("no resource at `{}`", request.uri),
+                None,
+            ));
+        }
+
+        Ok(ReadResourceResult::new(vec![skill::contents()]).into())
     }
 }
 

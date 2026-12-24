@@ -1,13 +1,13 @@
 use std::{env, fs, path::PathBuf};
 
 use anyhow::Context;
+use brr_daemon::mcp::SKILL_MD;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use super::format;
 
 pub const NAME: &str = "skill";
 
-const SKILL: &str = include_str!("../../../../skills/brr/SKILL.md");
 const INSTALL: &str = "install";
 const DIR: &str = "dir";
 const SKILL_DIR: &str = "brr";
@@ -33,7 +33,7 @@ pub fn command() -> Command {
 
 pub fn run(matches: &ArgMatches) -> anyhow::Result<()> {
     let Some((INSTALL, install)) = matches.subcommand() else {
-        return Ok(format::data(SKILL)?);
+        return Ok(format::data(SKILL_MD)?);
     };
 
     let dirs: Vec<PathBuf> = match install.get_many::<PathBuf>(DIR) {
@@ -49,7 +49,7 @@ pub fn run(matches: &ArgMatches) -> anyhow::Result<()> {
         fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
 
         let file = dir.join(SKILL_FILE);
-        fs::write(&file, SKILL).with_context(|| format!("writing {}", file.display()))?;
+        fs::write(&file, SKILL_MD).with_context(|| format!("writing {}", file.display()))?;
         format::status("Installed", &file.display().to_string())?;
     }
 

@@ -66,7 +66,9 @@ brr settings set mcp.default_toolsets browser,instances,profiles
 
 ## Teach the agent how to use brr
 
-Install the brr skill for Claude Code and other agents that read `~/.agents/skills`:
+Over MCP this needs no setup. brr sends short instructions when the agent connects, and serves its skill at `skill://brr/SKILL.md` through the MCP [skills extension](https://modelcontextprotocol.io/extensions/skills/overview). An agent that supports the extension loads the skill when a task calls for it.
+
+For an agent that uses the CLI, or whose MCP client has no skills support, install the skill as a file. This works for Claude Code and other agents that read `~/.agents/skills`:
 
 ```sh
 brr skill install

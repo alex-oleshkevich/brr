@@ -8,16 +8,18 @@ use brr_core::ClientEndReason;
 use brr_core::{ClientId, Error, Toolset};
 use brr_daemon::{
     App,
-    mcp::{Ensure, Forwarder},
+    mcp::{Ensure, Forwarder, SKILL_MD},
     ops,
     remote::Remote,
     serve,
 };
+use rmcp::model::{Skill, SkillResources};
 use serde_json::{Value, json};
 use tokio::{net::UnixStream, sync::oneshot, time};
 
 use common::{boot, ctx, listen, post, rpc, scratch_app, settled, tool_names};
 
+const SKILL_URI: &str = "skill://brr/SKILL.md";
 const SYSTEM_TOOLSET: &str = "?toolsets=system";
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(5);
 const EPHEMERAL_TCP: (&str, &str) = ("BRR_SERVER__BIND", "127.0.0.1:0");
@@ -313,4 +315,32 @@ async fn disabled_tool_is_unlisted_and_answers_an_error() {
             .await
             .contains(&"profile_list".to_string())
     );
+}
+
+#[tokio::test]
+async fn skill_is_listed_and_its_bytes_match_the_manifest() {
+    let (_dir, app) = scratch_app().await;
+    let addr = listen(&app).await;
+
+    let listed = rpc(addr, "", "skills/list", json!({})).await["result"]["skills"].take();
+    let got =
+        rpc(addr, "", "skills/get", json!({ "uri": SKILL_URI })).await["result"]["skill"].take();
+    let read = rpc(addr, "", "resources/read", json!({ "uri": SKILL_URI })).await;
+    let missing = post(
+        addr,
+        "",
+        "resources/read",
+        json!({ "uri": "skill://nope/SKILL.md" }),
+    )
+    .await;
+
+    assert_eq!(listed, json!([got]));
+    let skill: Skill = serde_json::from_value(got).unwrap();
+    let SkillResources::Files(files) = &skill.resources else {
+        panic!("no manifest: {skill:?}");
+    };
+    let text = read["result"]["contents"][0]["text"].as_str().unwrap();
+    assert_eq!(text, SKILL_MD);
+    files[0].verify(text.as_bytes()).unwrap();
+    assert!(missing.json::<Value>().await.unwrap()["error"].is_object());
 }

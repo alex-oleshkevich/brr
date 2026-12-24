@@ -1,4 +1,7 @@
-use super::{Backend, CLIENT_ID_ARG, Ensure, Forwarder, McpServer, is_disabled, object_schema};
+use super::{
+    Backend, CLIENT_ID_ARG, Ensure, Forwarder, McpServer, SKILL_MD, is_disabled, object_schema,
+    skill::{DESCRIPTION_KEY, SKILL_NAME},
+};
 use crate::{ops, remote::Remote};
 
 const NO_SOCKET: &str = "/nonexistent/brr.sock";
@@ -39,4 +42,21 @@ fn disabled_tools_are_matched_by_mcp_name() {
     assert!(is_disabled(op, &["profile_list".to_string()]));
     assert!(!is_disabled(op, &["profile_get".to_string()]));
     assert!(!is_disabled(op, &[]));
+}
+
+// skill() publishes these two fields only, and an unquoted YAML value breaks on ": " or " #".
+#[test]
+fn skill_frontmatter_is_a_name_and_a_plain_description() {
+    let mut parts = SKILL_MD.split("---\n");
+    assert_eq!(parts.next(), Some(""));
+    let fields: Vec<&str> = parts.next().unwrap().lines().collect();
+
+    let [name, description] = fields[..] else {
+        panic!("unexpected frontmatter: {fields:?}");
+    };
+    let description = description.strip_prefix(DESCRIPTION_KEY).unwrap();
+
+    assert_eq!(name, format!("name: {SKILL_NAME}"));
+    assert!(!description.is_empty());
+    assert!(!description.contains(": ") && !description.contains(" #"));
 }

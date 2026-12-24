@@ -272,7 +272,10 @@ pub async fn post_as(
         format!("{MCP_META_PREFIX}clientInfo"): { "name": "test", "version": "0" },
         format!("{MCP_META_PREFIX}clientCapabilities"): {},
     });
-    let name = params["name"].as_str().map(str::to_string);
+    let name = params["name"]
+        .as_str()
+        .or(params["uri"].as_str())
+        .map(str::to_string);
     let mut request = reqwest::Client::new()
         .post(format!("http://{addr}/mcp{query}"))
         .header("Accept", "application/json, text/event-stream")
