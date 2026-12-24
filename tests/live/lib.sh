@@ -91,11 +91,6 @@ rest() {
     rm -f "$out" "$head"
 }
 
-# header_of NAME: a response header of the last rest call (case-insensitive).
-header_of() {
-    sed -n "s/^$1: *//Ip" <<<"$HEADERS" | tr -d '\r' | head -1
-}
-
 brr() {
     "$BRR_BIN" "$@"
 }
@@ -155,32 +150,6 @@ state_trail() {
 }
 
 # ---------------------------------------------------------------- browsers
-
-need_display() {
-    [[ -n ${DISPLAY-} || -n ${WAYLAND_DISPLAY-} ]] || skip "neither DISPLAY nor WAYLAND_DISPLAY is set"
-}
-
-has_display() {
-    [[ -n ${DISPLAY-} || -n ${WAYLAND_DISPLAY-} ]]
-}
-
-# cookie_server PORT: /set sets the brr cookie, /echo shows it in the title; killed on exit.
-cookie_server() {
-    node -e '
-const http = require("http");
-http.createServer((req, res) => {
-  const cookie = /(?:^|; )brr=([^;]*)/.exec(req.headers.cookie || "");
-  res.setHeader("content-type", "text/html");
-  if (req.url === "/set") {
-    res.setHeader("set-cookie", "brr=live; Max-Age=3600; Path=/");
-    res.end("<title>set</title>");
-  } else {
-    res.end("<title>cookie:" + (cookie ? cookie[1] : "none") + "</title>");
-  }
-}).listen(+process.argv[1], "127.0.0.1");' "$1" &
-    SLOW_PIDS+=($!)
-    wait_until "(echo > /dev/tcp/127.0.0.1/$1) 2>/dev/null" 10
-}
 
 have_chrome() {
     local name
@@ -254,13 +223,6 @@ no_marker_pids() {
     [[ -z $(marker_pids "$@") ]]
 }
 
-# slow_server PORT: an HTTP server that accepts and never answers; killed on exit.
-slow_server() {
-    node -e 'require("http").createServer(() => {}).listen(+process.argv[1], "127.0.0.1")' "$1" &
-    SLOW_PIDS+=($!)
-    wait_until "(echo > /dev/tcp/127.0.0.1/$1) 2>/dev/null" 10
-}
-
 cleanup_script() {
     local pid
     stop_test_chrome
@@ -326,40 +288,9 @@ support_server() {
     wait_until "(echo > /dev/tcp/127.0.0.1/$port) 2>/dev/null" 10
 }
 
-# upstream_proxy PORT USER PASS: Basic-auth HTTP proxy that dials from 127.0.0.2.
-upstream_proxy() {
-    support_server upstream-proxy.js "$@"
-}
-
 # peer_server PORT: <title>peer:<remote address></title> at /, cookie routes /set and /echo.
 peer_server() {
     support_server peer-server.js "$1"
-}
-
-# trace_server PORT: answers ip=203.0.113.7 loc=NL, for proxy.check_url.
-trace_server() {
-    support_server trace-server.js "$1"
-}
-
-# can_bind_loopback2: false in a container without the full 127.0.0.0/8 loopback.
-can_bind_loopback2() {
-    node -e 'const s=require("net").createServer().listen(0,"127.0.0.2",()=>process.exit(0));s.on("error",()=>process.exit(1))'
-}
-
-# make_ext DIR: a minimal MV3 extension whose content script titles http://127.0.0.1/* pages "ext-ok".
-make_ext() {
-    mkdir -p "$1"
-    cat >"$1/manifest.json" <<'JSON'
-{
-  "manifest_version": 3,
-  "name": "brr live ext",
-  "version": "1.0.0",
-  "content_scripts": [
-    {"matches": ["http://127.0.0.1/*"], "js": ["content.js"], "run_at": "document_idle"}
-  ]
-}
-JSON
-    echo 'document.title = "ext-ok";' >"$1/content.js"
 }
 
 # wait_title TAB TITLE SECONDS: polls tab.get until the title matches.
@@ -390,12 +321,10 @@ need_rustfs() {
     [[ $code =~ ^[1-5][0-9][0-9]$ ]] || skip "rustfs is not answering at $RUSTFS_URL"
 }
 
-# http_server DIR [--download]: serves DIR on a free loopback port; the port is left in $HTTP_PORT.
-# With --download every *.bin is sent as an attachment.
+# http_server DIR: serves DIR on a free loopback port; the port is left in $HTTP_PORT.
 http_server() {
-    local dir=$1 mode=${2-}
     HTTP_PORT=$(free_port)
-    python3 "$LIVE_SUPPORT/http-server.py" "$HTTP_PORT" "$dir" $mode >/dev/null 2>&1 &
+    python3 "$LIVE_SUPPORT/http-server.py" "$HTTP_PORT" "$1" >/dev/null 2>&1 &
     SLOW_PIDS+=($!)
     wait_until "(echo > /dev/tcp/127.0.0.1/$HTTP_PORT) 2>/dev/null" 10
 }
@@ -422,18 +351,10 @@ PNG_MAGIC=89504e470d0a1a0a
 
 M5_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 
-have_camoufox() {
-    [[ -n ${BRR_TEST_CAMOUFOX-} && -x ${BRR_TEST_CAMOUFOX-} && -n ${BRR_TEST_FPGEN_MODEL-} && -d ${BRR_TEST_FPGEN_MODEL-} ]]
-}
-
 # need_camoufox: skip unless the test Camoufox and the fpgen model are there.
 need_camoufox() {
     [[ -n ${BRR_TEST_CAMOUFOX-} && -x ${BRR_TEST_CAMOUFOX-} ]] || skip "BRR_TEST_CAMOUFOX is not an executable Camoufox"
     [[ -n ${BRR_TEST_FPGEN_MODEL-} && -d ${BRR_TEST_FPGEN_MODEL-} ]] || skip "BRR_TEST_FPGEN_MODEL is not a directory"
-}
-
-need_xvfb() {
-    command -v Xvfb >/dev/null || skip "Xvfb is not on PATH"
 }
 
 # seed_camoufox: with the daemon stopped, registers the test Camoufox as an installed Build and its
@@ -464,28 +385,6 @@ con.commit()
 con.close()
 PY
     start_daemon
-}
-
-# ws_client URL OUT [SECONDS]: runs ws-client.ts in the background with a fifo for input; sets WS_PID.
-# Messages for the socket go through ws_send; every received message lands in OUT, one JSON line each.
-ws_client() {
-    WS_IN=$(mktemp -u -p "$SCRATCH")
-    mkfifo "$WS_IN"
-    bun "$(dirname "${BASH_SOURCE[0]}")/ws-client.ts" "$1" "${3:-60}" <"$WS_IN" >"$2" 2>&1 &
-    WS_PID=$!
-    SLOW_PIDS+=($WS_PID)
-    exec {WS_FD}>"$WS_IN"
-}
-
-# ws_send JSON: one message to the socket opened by ws_client.
-ws_send() {
-    echo "$1" >&"$WS_FD" 2>/dev/null || true
-}
-
-# ws_close: ends the input, which closes the socket.
-ws_close() {
-    exec {WS_FD}>&-
-    wait "$WS_PID" 2>/dev/null || true
 }
 
 # ws_probe PATH [CLIENT_QUERY]: a WebSocket upgrade request over TCP that is not completed; sets $STATUS
@@ -594,39 +493,3 @@ brr2() {
 
 # A fixture page for attach tests: <title>NAME</title> on a loopback http server ($HTTP_PORT).
 M7_FIXTURES=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fixtures/m7
-
-# Live view helpers. They read $tab (the Tab), $holder (the Client that may evaluate in it) and $out
-# (the socket log of ws_client).
-# frames_in OUT: the number of frame messages in a socket log.
-frames_in() {
-    grep -c '"type":"frame"' "$1" || true
-}
-
-# last_frame OUT: the newest frame line.
-last_frame() {
-    grep '"type":"frame"' "$1" | tail -1
-}
-
-# center SELECTOR: the element's center in frame pixels, "x y", from the newest frame's scale.
-center() {
-    local frame rect
-    tab_call "$tab" evaluate "$(jq -nc --arg s "$1" '{expression: "(() => { const r = document.querySelector(\($s | @json)).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"}')" "$holder"
-    assert_status 200 "locate $1"
-    rect=$BODY
-    frame=$(last_frame "$out")
-    jq -nr --argjson r "$rect" --argjson f "$frame" \
-        '"\($r.result[0] * $f.width / $f.deviceWidth) \($r.result[1] * $f.height / $f.deviceHeight)"'
-}
-
-# click_at SELECTOR: a left press and release over the element, through the socket.
-click_at() {
-    local x y
-    read -r x y <<<"$(center "$1")"
-    ws_send "{\"type\":\"mouse\",\"event\":\"down\",\"x\":$x,\"y\":$y,\"button\":\"left\",\"click_count\":1}"
-    ws_send "{\"type\":\"mouse\",\"event\":\"up\",\"x\":$x,\"y\":$y,\"button\":\"left\",\"click_count\":1}"
-}
-
-# ws_has OUT JQ_CONDITION: some message in a socket log satisfies the condition, e.g. '.type == "dialog"'.
-ws_has() {
-    jq -es "any(.[]; $2)" "$1" >/dev/null 2>&1
-}

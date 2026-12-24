@@ -94,6 +94,9 @@ tab_call "$tab" get_html '{}' "$client"
 assert_status 200 get_html
 
 # --- masking: a text-type field the login filled is a disc in any screenshot
+# login fills a form that is already open, and the wrong-password step left one.
+tab_call "$tab" navigate "$(jq -nc --arg u "$base/sticky" '{url: $u}')" "$client"
+assert_status 200 "open the page that keeps its fields"
 tab_call "$tab" login "$(jq -nc --arg c "$sticky" '{credential_id: $c}')" "$client"
 assert_status 200 "login on the page that keeps its fields"
 tab_call "$tab" get_metadata '{}' "$client"

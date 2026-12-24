@@ -1,5 +1,4 @@
-// Local site for the M6 live scripts: a three-step login with TOTP, captcha widgets, ad and
-// cookie-banner pages. Usage: node site.mjs PORT   (no npm packages)
+// Local site for 51-login: a three-step login with TOTP. Usage: node site.mjs PORT   (no npm packages)
 import { createHmac } from 'node:crypto';
 import http from 'node:http';
 
@@ -8,11 +7,6 @@ const PASSWORD = process.env.SITE_PASSWORD ?? 'S3cret-Live-9f2';
 const TOTP_SECRET = process.env.SITE_TOTP_SECRET ?? 'JBSWY3DPEHPK3PXP';
 const STEP_S = 30;
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-// 1x1 PNG, enough for the image captcha selector and screenshot.
-const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-
-const hits = [];
-
 function base32Decode(text) {
   let bits = '';
   for (const ch of text.replace(/=+$/, '')) bits += BASE32.indexOf(ch).toString(2).padStart(5, '0');
@@ -46,21 +40,10 @@ const passwordForm = (action, user) =>
 const otpForm = (user) =>
   `<form method=post action=/otp>${hidden(user)}<input id=o name=code autocomplete=one-time-code><button type=submit>Verify</button></form>`;
 
-const RECAPTCHA = `<div class="g-recaptcha" data-sitekey="live-sitekey"></div>
-<textarea name="g-recaptcha-response"></textarea>
-<script>window.___grecaptcha_cfg = {clients: {0: {w: {callback: (t) => { document.title = 'solved:' + t; }}}}};</script>`;
-const IMAGE_CAPTCHA = `<img id=captcha-img alt="captcha" src="data:image/png;base64,${PNG}" width=120 height=40>
-<input id=captcha-answer name=captcha placeholder="type the code">`;
 // evaluate is refused on a page holding a filled secret, so the page reports the masking of the
 // code field itself, at submit time; the form then hides to count as logged in.
 const STICKY = `<form onsubmit="event.preventDefault(); this.style.display = 'none'; document.title = 'ts:' + getComputedStyle(document.getElementById('o')).webkitTextSecurity"><input id=u name=username>
 <input id=o name=code autocomplete=one-time-code><button type=submit>Go</button></form>`;
-const ADS = '<p id=content>ads</p><script src=/ad.js></script><script src=/ok.js></script>';
-const COOKIES = `<div id=cookie-notice>
-<button id=cookie-notice-accept class=cookie-notice__accept--custom>Accept</button>
-<button id=cookie-notice-reject onclick="document.cookie='consent=rejected; path=/'; document.getElementById('cookie-notice').remove()">Reject</button></div><p>content</p>`;
-const EASYLIST = '/ad.js\n';
-
 function readForm(req) {
   return new Promise((resolve) => {
     let body = '';
@@ -111,22 +94,6 @@ async function handle(req, res) {
       const user = sessionOf(req);
       return send(res, 200, page(user ? `<p>Logged in as ${decodeURIComponent(user)}</p>` : '<p>Please sign in</p>'));
     }
-    case '/recaptcha':
-      return send(res, 200, page(RECAPTCHA));
-    case '/image-captcha':
-      return send(res, 200, page(IMAGE_CAPTCHA));
-    case '/ads':
-      return send(res, 200, page(ADS));
-    case '/ad.js':
-    case '/ok.js':
-      hits.push(path.slice(1));
-      return send(res, 200, `window.${path === '/ad.js' ? 'adLoaded' : 'okLoaded'} = true;`, 'text/javascript');
-    case '/hits':
-      return send(res, 200, JSON.stringify(hits), 'application/json');
-    case '/cookies':
-      return send(res, 200, page(COOKIES));
-    case '/lists/easylist.txt':
-      return send(res, 200, EASYLIST, 'text/plain');
     default:
       return send(res, 404, 'not found', 'text/plain');
   }

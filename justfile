@@ -139,6 +139,6 @@ vendor-autoconsent *ARGS:
 camoufox-golden *ARGS:
     scripts/camoufox-golden.sh "$@"
 
-[doc("live tests against a scratch daemon, e.g. just live 01-instances")]
+[doc("live tests against a scratch daemon, e.g. just live 09-mcp")]
 live *ARGS:
     scripts/live.sh "$@"
