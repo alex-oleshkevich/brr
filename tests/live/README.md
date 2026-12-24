@@ -135,7 +135,7 @@ back by OCR is a manual item.
 
 | Script | Covers |
 | --- | --- |
-| `70-web-fetch` | local article and PDF: CLI YAML snapshot, REST JSON, MCP text with no `outputSchema`, paging without a new Instance, skipped `not_installed`, no fetch Instance left running |
+| `70-web-fetch` | local article and PDF: CLI YAML snapshot, REST JSON, MCP text, no tool with an `outputSchema`, paging without a new Instance, skipped `not_installed`, no fetch Instance left running |
 | `71-web-fetch-keep` | `keep` returns the Tab; the fetch Profile's idle overrides blank it after ~1 min and reap the Instance after ~2 min + grace (several minutes) |
 | `72-web-search` | non-gating real search on DuckDuckGo, Brave and Google; PASS on results or a block, FAIL only on malformed output |
 | `73-mcp-tools` | `mcp.disabled_tools` hides `evaluate` from HTTP and stdio `tools/list` and rejects the call; REST evaluate still works; an unknown name is `InvalidArgument`; `mcp.tools` shows `enabled: false` |

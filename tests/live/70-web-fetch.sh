@@ -117,15 +117,15 @@ assert_json ".text | contains(\"$HEADING\") and contains(\"$ASIDE\") and (contai
     "REST text keeps the article and drops the chrome"
 settle
 
-# --- MCP: one text block, and the tool advertises no output schema.
+# --- MCP: one text block, and no tool advertises an output schema.
 mcp_http tools/list '{}'
 assert_eq "$MCP_STATUS" 200 "tools/list"
 CHECKS=$((CHECKS + 1))
 jq -e '.result.tools | map(.name) | index("web_fetch") != null' >/dev/null <<<"$MCP_RAW" ||
     fail "tools/list lacks web_fetch"
 CHECKS=$((CHECKS + 1))
-jq -e '.result.tools[] | select(.name == "web_fetch") | has("outputSchema") | not' >/dev/null <<<"$MCP_RAW" ||
-    fail "web_fetch advertises an outputSchema"
+jq -e '.result.tools | any(has("outputSchema")) | not' >/dev/null <<<"$MCP_RAW" ||
+    fail "a tool advertises an outputSchema"
 mcp_tool web_fetch "$(jq -nc --arg u "$article" '{url: $u}')"
 assert_eq "$MCP_ERROR" false web_fetch
 CHECKS=$((CHECKS + 1))

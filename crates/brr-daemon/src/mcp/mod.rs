@@ -114,15 +114,11 @@ impl McpServer {
             Backend::Local(_) if !schemas.declares_client_id => &schemas.input_with_client_id,
             _ => &schemas.input,
         };
-        let tool = Tool::new(spec.mcp_tool?, spec.summary, Arc::clone(input))
-            .annotate(ToolAnnotations::new().read_only(spec.read_only));
 
-        // A text-rendered op answers with one text block, so it has no structured output to describe.
-        Some(if text_render(spec.name).is_some() {
-            tool
-        } else {
-            tool.with_raw_output_schema(Arc::clone(&schemas.output))
-        })
+        Some(
+            Tool::new(spec.mcp_tool?, spec.summary, Arc::clone(input))
+                .annotate(ToolAnnotations::new().read_only(spec.read_only)),
+        )
     }
 
     async fn disabled(&self) -> Result<Vec<String>, ErrorData> {
@@ -259,32 +255,30 @@ fn is_disabled(op: &OpRegistration, disabled: &[String]) -> bool {
         .is_some_and(|tool| disabled.iter().any(|name| name == tool))
 }
 
-// A web op answers with the rendered text of its result, every other op with structured JSON. An
-// inline image or PDF is sent once, as a content block; the structured part drops its bytes.
-fn success(op: &OpRegistration, value: Value) -> Result<CallToolResult, Error> {
+// A result is sent once, as text: a web op as its rendered text, any other op as JSON. An inline image
+// or PDF goes first as its own block, and the text leaves its bytes out.
+fn success(op: &OpRegistration, mut value: Value) -> Result<CallToolResult, Error> {
     if let Some(render) = text_render(op.spec.name) {
         let text = render(&value)?;
 
         return Ok(CallToolResult::success(vec![ContentBlock::text(text)]));
     }
 
-    let Value::Object(mut fields) = value else {
-        return Ok(CallToolResult::structured(value));
-    };
-    let inline = fields
+    let file = value
         .get(INLINE_FIELD)
         .and_then(Value::as_str)
-        .zip(fields.get(MIME_FIELD).and_then(Value::as_str))
+        .zip(value.get(MIME_FIELD).and_then(Value::as_str))
         .and_then(|(data, mime)| file_block(data, mime));
-    let Some(block) = inline else {
-        return Ok(CallToolResult::structured(Value::Object(fields)));
-    };
+    if file.is_some()
+        && let Some(fields) = value.as_object_mut()
+    {
+        fields.remove(INLINE_FIELD);
+    }
 
-    fields.remove(INLINE_FIELD);
-    let mut result = CallToolResult::structured(Value::Object(fields));
-    result.content = vec![block];
+    let mut content = Vec::from_iter(file);
+    content.push(ContentBlock::text(value.to_string()));
 
-    Ok(result)
+    Ok(CallToolResult::success(content))
 }
 
 fn file_block(data: &str, mime: &str) -> Option<ContentBlock> {
@@ -413,7 +407,6 @@ struct Schemas {
     declares_client_id: bool,
     input: Arc<JsonObject>,
     input_with_client_id: Arc<JsonObject>,
-    output: Arc<JsonObject>,
 }
 
 // Built once: a schema is a pure function of the op, and every call and listing needs it.
@@ -433,7 +426,6 @@ fn schemas(op: &OpRegistration) -> Option<&'static Schemas> {
                         declares_client_id,
                         input: object_schema(spec.input_schema, false),
                         input_with_client_id: object_schema(spec.input_schema, true),
-                        output: object_schema(spec.output_schema, false),
                     };
 
                     (spec.name, schemas)

@@ -212,8 +212,10 @@ async fn mcp_screenshot_of_html_returns_an_image_block() {
     assert_eq!(result["content"][0]["type"], "image");
     assert_eq!(result["content"][0]["mimeType"], "image/png");
     assert!(result["content"][0]["data"].as_str().unwrap().len() > 100);
-    assert!(result["structuredContent"]["mime"] == "image/png");
-    assert!(result["structuredContent"].get("inline_base64").is_none());
+    let details: Value =
+        serde_json::from_str(result["content"][1]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(details["mime"], "image/png");
+    assert!(details.get("inline_base64").is_none());
 
     app.shutdown().await;
     drop(browsers);

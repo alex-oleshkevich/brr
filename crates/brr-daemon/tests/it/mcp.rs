@@ -36,6 +36,10 @@ async fn call(addr: SocketAddr, tool: &str, arguments: Value) -> Value {
     body["result"].clone()
 }
 
+fn json_text(result: &Value) -> Value {
+    serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap()
+}
+
 #[tokio::test]
 async fn tools_list_and_toolsets() {
     let (_dir, app) = scratch_app().await;
@@ -126,16 +130,14 @@ async fn call_success_and_error() {
     let addr = listen(&app).await;
 
     let created = call(addr, "client_create", json!({})).await;
-    let client = &created["structuredContent"];
+    let client = json_text(&created);
     assert_eq!(client["kind"], "mcp");
     let client_id = client["id"].as_str().unwrap();
 
     let profiles = call(addr, "profile_list", json!({ "client_id": client_id })).await;
-    assert!(
-        profiles["structuredContent"]["profiles"].is_array(),
-        "{profiles}"
-    );
+    assert!(json_text(&profiles)["profiles"].is_array(), "{profiles}");
     assert_eq!(profiles["isError"], false);
+    assert!(profiles.get("structuredContent").is_none());
 
     let failed = call(addr, "profile_get", json!({ "profile": "nope" })).await;
     assert_eq!(failed["isError"], true);
@@ -166,21 +168,18 @@ async fn declared_client_id_is_the_op_argument() {
     let addr = listen(&app).await;
 
     let created = call(addr, "client_create", json!({})).await;
-    let client_id = created["structuredContent"]["id"].as_str().unwrap();
+    let client = json_text(&created);
+    let client_id = client["id"].as_str().unwrap();
 
     let leases = call(addr, "lease_list", json!({ "client_id": client_id })).await;
     assert_eq!(leases["isError"], false, "{leases}");
-    assert!(
-        leases["structuredContent"]["leases"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
+    assert!(json_text(&leases)["leases"].as_array().unwrap().is_empty());
 
     let ended = call(addr, "client_end", json!({ "client_id": client_id })).await;
     assert_eq!(ended["isError"], false, "{ended}");
-    assert_eq!(ended["structuredContent"]["id"], client_id);
-    assert!(ended["structuredContent"]["ended_at"].is_number());
+    let ended = json_text(&ended);
+    assert_eq!(ended["id"], client_id);
+    assert!(ended["ended_at"].is_number());
 }
 
 #[tokio::test]

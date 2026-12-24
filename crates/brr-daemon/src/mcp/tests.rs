@@ -1,5 +1,3 @@
-use test_case::test_case;
-
 use super::{Backend, CLIENT_ID_ARG, Ensure, Forwarder, McpServer, is_disabled, object_schema};
 use crate::{ops, remote::Remote};
 
@@ -41,21 +39,4 @@ fn disabled_tools_are_matched_by_mcp_name() {
     assert!(is_disabled(op, &["profile_list".to_string()]));
     assert!(!is_disabled(op, &["profile_get".to_string()]));
     assert!(!is_disabled(op, &[]));
-}
-
-#[test_case("web.fetch", false; "web fetch is text")]
-#[test_case("web.fetch_many", false; "web fetch many is text")]
-#[test_case("web.search", false; "web search is text")]
-#[test_case("profile.list", true; "structured op keeps its schema")]
-fn output_schema_only_for_structured_ops(op: &str, has_schema: bool) {
-    let remote = Remote::new(std::path::Path::new(NO_SOCKET)).unwrap();
-    let ensure: Ensure = Box::new(|| Box::pin(async { Ok(()) }));
-    let server = McpServer::new(
-        Backend::Forward(Forwarder::new(remote, "test", ensure)),
-        None,
-    );
-
-    let tool = server.tool(ops::find(op).unwrap()).unwrap();
-
-    assert_eq!(tool.output_schema.is_some(), has_schema);
 }

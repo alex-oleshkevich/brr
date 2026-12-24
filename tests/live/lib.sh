@@ -121,7 +121,7 @@ mcp_http() {
 }
 
 # mcp_tool TOOL ARGS_JSON: calls a tool; sets MCP_ERROR (true|false), MCP_TEXT and $BODY to the
-# structuredContent, or for errors to the body JSON on the text's second line.
+# result JSON (empty for a web tool's rendered text), or for errors to the body JSON on the text's second line.
 mcp_tool() {
     mcp_http tools/call "$(jq -nc --arg n "$1" --argjson a "${2:-\{\}}" '{name: $n, arguments: $a}')"
     [[ $MCP_STATUS == 200 ]] || fail "mcp $1: HTTP $MCP_STATUS: ${MCP_RAW:0:500}"
@@ -132,7 +132,7 @@ mcp_tool() {
     if [[ $MCP_ERROR == true ]]; then
         BODY=$(sed -n '2,$p' <<<"$MCP_TEXT")
     else
-        BODY=$(jq -c '.result.structuredContent' <<<"$MCP_RAW")
+        BODY=$(jq -c '.result.content[-1].text | fromjson? // empty' <<<"$MCP_RAW")
     fi
 }
 

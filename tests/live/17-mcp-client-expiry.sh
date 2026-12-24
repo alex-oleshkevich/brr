@@ -34,7 +34,7 @@ send '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 send '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"profile_launch","arguments":{"profile":"eph"}}}'
 reply 2
 assert_json '.result.isError != true' "stdio profile_launch"
-stdio_instance=$(jq -r '.result.structuredContent.instance.id' <<<"$BODY")
+stdio_instance=$(jq -r '.result.content[0].text | fromjson | .instance.id' <<<"$BODY")
 exec 3>&-
 no_mcp_stdio_lease() {
     rest GET /v1/leases

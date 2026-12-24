@@ -206,14 +206,16 @@ fn call_forwarding() {
         "tools/call",
         json!({"name": "profile_list", "arguments": {}}),
     );
-    assert!(listed["structuredContent"]["profiles"].is_array());
+    let text = listed["content"][0]["text"].as_str().expect("text");
+    let body: Value = serde_json::from_str(text).expect("body");
+    assert!(body["profiles"].is_array());
 
     let missing = session.request(
         "tools/call",
         json!({"name": "profile_get", "arguments": {"profile": "nope"}}),
     );
     assert_eq!(missing["isError"], true);
-    // The daemon puts the typed error in the text block (its second line), not structuredContent.
+    // The typed error is the second line of the text.
     let text = missing["content"][0]["text"].as_str().expect("text");
     let body: Value = serde_json::from_str(text.lines().nth(1).expect("body line")).expect("body");
     assert_eq!(body["code"], "NotFound");

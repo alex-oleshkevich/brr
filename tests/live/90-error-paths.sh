@@ -143,13 +143,13 @@ mx() {
     no_secret "$MCP_RAW"
 }
 
-# mok TOOL ARGS: a tool call that succeeds; $BODY is the structuredContent.
+# mok TOOL ARGS: a tool call that succeeds; $BODY is the result JSON.
 mok() {
     REQ="mcp $1 $(short "${2:-\{\}}" 90)"
     mcp_http tools/call "$(jq -nc --arg n "$1" --argjson a "${2:-\{\}}" '{name: $n, arguments: $a}')"
     check "MCP HTTP status" 200 "$MCP_STATUS"
     check "isError" false "$(jq -r '.result.isError // false' <<<"$MCP_RAW" 2>/dev/null)"
-    BODY=$(jq -c '.result.structuredContent' <<<"$MCP_RAW" 2>/dev/null)
+    BODY=$(jq -c '.result.content[-1].text | fromjson' <<<"$MCP_RAW" 2>/dev/null)
 }
 
 # cx CODE ARG...: a CLI call that fails with CODE: the spec's exit code, nothing on stdout, `error: ...` on stderr.

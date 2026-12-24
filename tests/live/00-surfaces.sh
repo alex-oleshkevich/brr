@@ -65,14 +65,14 @@ answered_rest() { # OP METHOD PATH INPUT
     CHECKS=$((CHECKS + 1))
 }
 
-# --- MCP: a tool result that is structuredContent or an error text `<code>: <message>` + body JSON.
+# --- MCP: a tool result that is a JSON text or an error text `<code>: <message>` + body JSON.
 answered_mcp() { # OP TOOL INPUT
     mcp_tool "$2" "$3"
     if [[ $MCP_ERROR == true ]]; then
         [[ $MCP_TEXT =~ ^[A-Za-z]+:\  ]] || fail "MCP $1: error text lacks '<code>: ': $MCP_TEXT"
         jq -e 'has("code") and has("message")' >/dev/null <<<"$BODY" || fail "MCP $1: no error body on line 2: $MCP_TEXT"
     else
-        jq -e 'type == "object"' >/dev/null <<<"$BODY" || fail "MCP $1: no structuredContent: $MCP_RAW"
+        jq -e 'type == "object"' >/dev/null <<<"$BODY" || fail "MCP $1: the text is not a JSON object: $MCP_RAW"
     fi
     CHECKS=$((CHECKS + 1))
 }
@@ -112,7 +112,7 @@ answered_cli() { # OP "CLI PATH" INPUT
     if ((rc == 0)); then
         jq -e 'type == "object"' >/dev/null 2>&1 <<<"$out" || fail "CLI $op ($cli ${argv[*]}): exit 0 but stdout is not a JSON object: $out"
     else
-        ((rc >= 1 && rc <= 22)) || fail "CLI $op ($cli ${argv[*]}): exit $rc (transport or usage failure): $err"
+        ((rc >= 1 && rc <= 23)) || fail "CLI $op ($cli ${argv[*]}): exit $rc (transport or usage failure): $err"
         [[ -z $out && $err == error:* && $err != *Usage:* ]] || fail "CLI $op ($cli ${argv[*]}): exit $rc without a typed error: out='$out' err='$err'"
     fi
     CHECKS=$((CHECKS + 1))
